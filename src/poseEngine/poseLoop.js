@@ -573,6 +573,89 @@ function drawPoseLandmarks(
   canvasCtx.restore();
 }
 
+// 辨認模式的骨架（簡化版：軀幹＋四肢），只為了讓使用者認得出誰是誰
+const PICK_SEGMENTS = [
+  [11, 12], [11, 23], [12, 24], [23, 24],
+  [11, 13], [13, 15], [12, 14], [14, 16],
+  [23, 25], [25, 27], [24, 26], [26, 28],
+];
+const PICK_MIN_VIS = 0.3;
+
+/**
+ * 辨認模式：畫出所有候選人的框、骨架與編號。目前鎖定的人用綠色。
+ * ⚠ canvas 有 CSS scaleX(-1) 鏡像，文字要就地反轉回來才讀得懂（同 drawPFOverlay）。
+ */
+function drawPickCandidates(canvasCtx, cands, rect) {
+  const S = Math.max(1, rect.height / 360);
+  canvasCtx.save();
+
+  // 提示文字（畫面上方中央）
+  const hint =
+    cands.length === 0
+      ? "偵測不到人…（Esc 取消）"
+      : "點選要鎖定的玩家（Esc 取消）";
+  canvasCtx.font = `bold ${Math.round(20 * S)}px system-ui, sans-serif`;
+  canvasCtx.textAlign = "center";
+  canvasCtx.textBaseline = "top";
+  canvasCtx.save();
+  canvasCtx.translate(rect.x + rect.width / 2, rect.y + 16 * S);
+  canvasCtx.scale(-1, 1);
+  canvasCtx.lineWidth = 4 * S;
+  canvasCtx.strokeStyle = "rgba(0,0,0,0.75)";
+  canvasCtx.strokeText(hint, 0, 0);
+  canvasCtx.fillStyle = "#fff";
+  canvasCtx.fillText(hint, 0, 0);
+  canvasCtx.restore();
+
+  cands.forEach((c, i) => {
+    const color = c.current ? "#4caf50" : "#ffb300";
+    const pts = c.landmarks.map((p) => toCanvasPx(p, rect));
+    const ok = (k) => (c.landmarks[k]?.visibility ?? 1) >= PICK_MIN_VIS;
+
+    canvasCtx.strokeStyle = color;
+    canvasCtx.lineCap = "round";
+    canvasCtx.lineWidth = 4 * S;
+    for (const [a, b] of PICK_SEGMENTS) {
+      if (!ok(a) || !ok(b)) continue;
+      canvasCtx.beginPath();
+      canvasCtx.moveTo(pts[a].x, pts[a].y);
+      canvasCtx.lineTo(pts[b].x, pts[b].y);
+      canvasCtx.stroke();
+    }
+
+    if (c.box) {
+      const tl = toCanvasPx({ x: c.box.x0, y: c.box.y0 }, rect);
+      const br = toCanvasPx({ x: c.box.x1, y: c.box.y1 }, rect);
+      canvasCtx.lineWidth = 2 * S;
+      canvasCtx.setLineDash([8 * S, 6 * S]);
+      canvasCtx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+      canvasCtx.setLineDash([]);
+    }
+
+    // 編號：畫在鼻子（0）上方；看不到鼻子就畫在肩中點
+    const anchor = ok(0)
+      ? pts[0]
+      : { x: (pts[11].x + pts[12].x) / 2, y: (pts[11].y + pts[12].y) / 2 };
+    const r = 18 * S;
+    const ay = anchor.y - r * 2;
+    canvasCtx.fillStyle = color;
+    canvasCtx.beginPath();
+    canvasCtx.arc(anchor.x, ay, r, 0, Math.PI * 2);
+    canvasCtx.fill();
+    canvasCtx.save();
+    canvasCtx.translate(anchor.x, ay);
+    canvasCtx.scale(-1, 1);
+    canvasCtx.fillStyle = "#000";
+    canvasCtx.font = `bold ${Math.round(20 * S)}px system-ui, sans-serif`;
+    canvasCtx.textAlign = "center";
+    canvasCtx.textBaseline = "middle";
+    canvasCtx.fillText(String(i + 1), 0, 1);
+    canvasCtx.restore();
+  });
+
+  canvasCtx.restore();
+}
+
 export function createPredictWebcam({
   video,
   canvas,
@@ -585,6 +668,8 @@ export function createPredictWebcam({
   onFrame,
   hitEffectManager,
   getAccentTarget,
+  playerTracker,
+  isSongPlaying,
 }) {
   const _fx = hitEffectManager ?? createHitEffectManager();
   // 重音抬手：getAccentTarget() → { left, right }（各手是否放大）；沒傳就不放大
@@ -592,6 +677,9 @@ export function createPredictWebcam({
   // 霓虹骨架閃光：{ "left-arm": 打擊時間 }。純畫面用，不放進 state。
   // 打擊派發在畫骨架之後，所以閃光從下一幀開始（差一幀，看不出來）。
   const _flareMs = {};
+  // 多人入鏡時決定鎖定誰（見 playerSelector.js 開頭說明）。由 main.js 建立並傳入：
+  // 「選擇玩家」按鈕、點選畫面這些 UI 在 main.js，需要拿到同一個實例。
+  const _player = playerTracker;
 
   // ── 診斷：相機影格的拍攝時間（只在本地端掛，線上零開銷）──
   // requestVideoFrameCallback 在同一幀的 rAF 之前觸發，所以 pose loop 讀到的
@@ -622,16 +710,48 @@ export function createPredictWebcam({
 
     if (videoTimeSec !== state.lastVideoTime) {
       state.lastVideoTime = video.currentTime;
-      poseLandmarker.detectForVideo(video, webTimeMs, (result) => {
+      // 必要時先跑「選人」，再把其他人塗黑的畫面送進單人追蹤（播歌中不做定期選人）
+      const trackerInput = _player.beginFrame(video, webTimeMs, {
+        songPlaying: !!isSongPlaying?.(),
+      });
+      // 辨認模式（按了「選擇玩家」）：不跑追蹤、不判斷打擊，只畫出所有候選人給使用者點
+      if (!trackerInput) {
+        canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPickCandidates(canvasCtx, _player.getPickCandidates(), getVideoDrawRect());
+        state.rafId = requestAnimationFrame(predictWebcam);
+        return;
+      }
+      poseLandmarker.detectForVideo(trackerInput, webTimeMs, (result) => {
         // 診斷用時間點：推論完成、該格相機拍攝時間（perfLog 延遲時間軸）
         const detEndMs = performance.now();
         const capT = _vf.last?.captureTime ?? null;
         canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
 
-        if (result.landmarks.length === 0) return;
+        // 驗證追到的是鎖定的玩家；不是（或沒追到）就整幀跳過。
+        const picked = _player.endFrame(result.landmarks, webTimeMs, video);
+        if (picked.resetTracking) {
+          // 跨幀追蹤資料（速度來源、PF、膝蓋 history、EMA）已過時：換了人，
+          // 或辨認模式期間沒追蹤（取消後回到原本那位）。
+          for (const side of ["left", "right"]) {
+            clearHandTracking(state, side);
+            clearKneeTracking(state, side);
+            state[SIDE_KEYS[side].emaHip] = null;
+          }
+          _accent.reset();
+        }
+        if (picked.switched) {
+          // 換人：身體尺寸、膝蓋靜止基準也是上一個人的，清掉重新量。
+          state.bodyScale = null;
+          state.kneeRestY = null;
+          perfLog.log("log", "playerSelector", `換玩家（${picked.switched.reason}）`, {
+            people: picked.switched.people,
+            size: +picked.switched.size.toFixed(3),
+          });
+        }
+        if (!picked.landmarks) return;
 
         // 先解出這一幀會用到的關鍵點，後面手部與膝蓋都共用這批資料。
-        const poseLandmarks = result.landmarks[0];
+        const poseLandmarks = picked.landmarks;
         onFrame?.(poseLandmarks, webTimeMs);
         const leftHip = poseLandmarks[23];
         const rightHip = poseLandmarks[24];
@@ -1125,6 +1245,7 @@ export function createPredictWebcam({
   predictWebcam.reset = () => {
     _accent.reset();
     for (const key in _flareMs) delete _flareMs[key];
+    _player?.reset();
   };
 
   return predictWebcam;

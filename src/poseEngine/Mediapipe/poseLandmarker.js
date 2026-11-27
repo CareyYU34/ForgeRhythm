@@ -38,9 +38,14 @@ const MODEL_PATHS = {
 // 待 todo ④（自動退回 lite）/ ⑤（只處理最新幀）補上。要臨時比較延遲，改這個字串即可。
 const DEFAULT_MODEL_TIER = "full";
 
+// 兩個 landmarker（見 poseEngine/playerSelector.js 開頭說明）：
+//   追蹤：createPoseLandmarker()            —— full、單人、每幀跑
+//   選人：createSelectorLandmarker()        —— full、單人、IMAGE 模式，偶爾跑
+//     一次找一人、遮臉再找下一人。⚠ 不用多人模式：兩人並排時會漏人、節點黏在一起。
+
 export async function createPoseLandmarker(
   runningMode = "IMAGE",
-  { modelTier = DEFAULT_MODEL_TIER } = {},
+  { modelTier = DEFAULT_MODEL_TIER, numPoses = 1 } = {},
 ) {
   const fileset = await FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.11/wasm",
@@ -51,7 +56,7 @@ export async function createPoseLandmarker(
   const buildOptions = (delegate) => ({
     baseOptions: { modelAssetPath, delegate },
     runningMode,
-    numPoses: 1,
+    numPoses,
     minPoseDetectionConfidence: 0.35,
     minPosePresenceConfidence: 0.25,
     minTrackingConfidence: 0.35,
@@ -67,4 +72,9 @@ export async function createPoseLandmarker(
     });
     return await PoseLandmarker.createFromOptions(fileset, buildOptions("CPU"));
   }
+}
+
+/** 選人用：full、單人、IMAGE 模式（每次對單張畫面 detect，不追蹤） */
+export function createSelectorLandmarker() {
+  return createPoseLandmarker("IMAGE", { modelTier: "full", numPoses: 1 });
 }

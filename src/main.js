@@ -26,7 +26,11 @@ import {
   getActiveTransport,
   setActiveTransport,
 } from "./mediaPanel.js";
-import { createPoseLandmarker } from "./poseEngine/Mediapipe/poseLandmarker.js";
+import {
+  createPoseLandmarker,
+  createSelectorLandmarker,
+} from "./poseEngine/Mediapipe/poseLandmarker.js";
+import { createPlayerTracker } from "./poseEngine/playerSelector.js";
 import { createCalibrationEngine } from "./poseEngine/calibration.js";
 import { buildCalibrationProfile } from "./poseEngine/calibrationProfile.js";
 import { createAdaptiveMonitor } from "./poseEngine/adaptiveMonitor.js";
@@ -77,9 +81,13 @@ function updateTempoBadge() {
 const settingsToggle = document.getElementById("settingsToggle");
 const settingsPanel = document.getElementById("settingsPanel");
 const calibrateBtn = document.getElementById("calibrateBtn");
+const pickPlayerBtn = document.getElementById("pickPlayerBtn");
+
+// 辨認模式（選擇玩家）期間一律顯示鏡頭畫面：黑底只畫節點時認不出誰是誰
+let playerPicking = false;
 
 function applyCameraFeedVisibility() {
-  frameEl?.classList.toggle("is-feed-hidden", !state.showCameraFeed);
+  frameEl?.classList.toggle("is-feed-hidden", !state.showCameraFeed && !playerPicking);
 }
 
 // ── 校準 Overlay 元素 ──
@@ -193,6 +201,8 @@ const state = {
   running: true,
   stream: null,
   poseLandmarker: null,
+  // 選人用 landmarker（多人、偶爾跑；見 poseEngine/playerSelector.js）
+  poseSelectorLandmarker: null,
   outputGain: 7, // 預設輸出音量，範圍 0-10，對應 audio engine 中 0-1 的增益值
   // 歌曲模式「部位配對」模式（僅影響歌曲模式）：
   //   "off"      預設 —— 任何部位都推進下一顆（不要求手/腳對應）
@@ -312,6 +322,34 @@ audioEngine.setHitSoundListener((soundId) => {
   if (soundId === "crash") hitEffects.markCrash();
 });
 
+// ── 玩家鎖定（多人入鏡時決定追誰；見 poseEngine/playerSelector.js）──
+// 在這裡建立而不是 poseLoop 內部：「選擇玩家」按鈕與點選畫面要操作同一個實例。
+const PICK_BTN_IDLE_HTML = '<i class="fas fa-user-check"></i> 選擇玩家';
+const playerTracker = createPlayerTracker({
+  getSelectorLandmarker: () => state.poseSelectorLandmarker,
+  onPickingChange: (picking) => {
+    playerPicking = picking;
+    applyCameraFeedVisibility();
+    frameEl?.classList.toggle("is-picking-player", picking);
+    pickPlayerBtn?.classList.toggle("is-active", picking);
+    if (pickPlayerBtn) {
+      pickPlayerBtn.innerHTML = picking
+        ? '<i class="fas fa-user-check"></i> 點選玩家（取消）'
+        : PICK_BTN_IDLE_HTML;
+    }
+  },
+});
+
+/** 點擊位置 → 影像正規化座標（canvas 有 CSS scaleX(-1) 鏡像，要翻回來） */
+function clientToVideoNorm(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const cx = canvas.width - ((clientX - r.left) * canvas.width) / r.width;
+  const cy = ((clientY - r.top) * canvas.height) / r.height;
+  const rect = getRect();
+  return { x: (cx - rect.x) / rect.width, y: (cy - rect.y) / rect.height };
+}
+
 const predictWebcam = createPredictWebcam({
   video,
   canvas,
@@ -326,6 +364,9 @@ const predictWebcam = createPredictWebcam({
   hitEffectManager: hitEffects,
   // 重音抬手／提膝：接下來幾擊有 crash → 畫面上的手臂、膝蓋節點抬更高（只影響畫面）
   // 膝蓋觸發關閉時膝蓋打不出重音 → 不提膝
+  // 選人：播歌中不做定期檢查、不能停在辨認模式（不換人，也不讓節奏中頓一下）
+  playerTracker,
+  isSongPlaying: () => getPlayingSession() !== null,
   getAccentTarget: () => {
     const t = hitRouter.getUpcomingAccent(ACCENT_LOOKAHEAD_HITS, zoneSound);
     return state.kneeTriggerEnabled ? t : { ...t, leftKnee: false, rightKnee: false };
@@ -596,7 +637,10 @@ async function bootstrap() {
     partSession.exit("manual");
   });
 
-  state.poseLandmarker = await createPoseLandmarker(state.runningMode);
+  [state.poseLandmarker, state.poseSelectorLandmarker] = await Promise.all([
+    createPoseLandmarker(state.runningMode),
+    createSelectorLandmarker(),
+  ]);
 
   bindSoundUI({
     rackEl,
@@ -716,6 +760,35 @@ async function bootstrap() {
   // Overlay 內的取消按鈕
   calibCancelBtn.addEventListener("click", () => {
     calibration.abort();
+  });
+
+  // ── 選擇玩家（topbar）──
+  // 按下 = 回到「選人」階段並多一個辨認模式：畫出所有人，點誰就鎖誰；
+  // 選完回到單人追蹤，流程與自動鎖定相同。播歌中不換人 → 按了無效。
+  pickPlayerBtn?.addEventListener("click", () => {
+    if (playerTracker.isPicking()) {
+      playerTracker.cancelPicking();
+      return;
+    }
+    if (getPlayingSession()) {
+      pickPlayerBtn.innerHTML = '<i class="fas fa-user-check"></i> 播放中無法選擇';
+      setTimeout(() => {
+        if (!playerTracker.isPicking()) pickPlayerBtn.innerHTML = PICK_BTN_IDLE_HTML;
+      }, 1500);
+      return;
+    }
+    if (!state.stream) return; // 鏡頭沒開
+    playerTracker.startPicking();
+  });
+
+  frameEl?.addEventListener("click", (e) => {
+    if (!playerTracker.isPicking()) return;
+    const p = clientToVideoNorm(e.clientX, e.clientY);
+    if (p) playerTracker.pickAt(p.x, p.y);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && playerTracker.isPicking()) playerTracker.cancelPicking();
   });
 }
 
