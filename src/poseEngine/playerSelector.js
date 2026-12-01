@@ -185,6 +185,16 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
   let locked = null; // { center, size, box }
   let manual = false; // 目前的鎖定是使用者手動點選的
   let others = []; // 最近一次選人看到的其他人的臉 [{ x, y, r }]
+  let otherCenters = []; // 最近一次選人看到的其他人的中心 [{ x, y }]（重新抓人時判斷離誰近）
+  let lastInputStrict = false; // 上一次 beginFrame 送的是嚴格模式畫面（endFrame 用）
+  let lastInputBlank = false; // 上一次 beginFrame 送的是全黑畫面
+  // 下一幀先送全黑畫面，逼 tracker 放掉舊目標。
+  // ⚠ 只靠嚴格模式不夠：並排坐時舊目標的身體大半在新玩家的框裡，tracker 沿用上一幀
+  //   的區域繼續追不需要看到臉（臉塗黑也沒用）→ 一直追著舊目標、每幀被驗證丟掉 →
+  //   永遠沒有骨架（2026-11-28 log：先鎖男生再點女生，之後完全沒有任何一幀）。
+  //   全黑那幀它看不到任何人 → 追丟；下一幀嚴格模式只能重新偵測（以臉為準）→ 只找得到玩家。
+  let blankNext = false;
+  let mismatchLogged = false; // 這次追丟已經記過「追蹤結果對不上」
   let lostSinceMs = null;
   let lastScanMs = -Infinity;
   let pendingSwitch = null; // { reason, people, size } —— 換了對象，等 endFrame 回報
@@ -212,11 +222,16 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     locked = null;
     manual = false;
     others = [];
+    otherCenters = [];
     lostSinceMs = null;
     lastScanMs = -Infinity;
     pendingSwitch = null;
     pendingResetTracking = false;
     reacquire = false;
+    lastInputStrict = false;
+    lastInputBlank = false;
+    blankNext = false;
+    mismatchLogged = false;
     setPicking(false);
   }
 
@@ -229,6 +244,7 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     if (wasLocked || isManual) {
       pendingSwitch = { reason, people, size: c.size };
       reacquire = true;
+      blankNext = true; // tracker 可能還黏在舊目標上
     } else {
       perfLog.log("log", "playerSelector", "鎖定玩家", { people, size: +c.size.toFixed(3) });
     }
@@ -316,6 +332,7 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       if (player) {
         locked = { center: player.center, size: player.size, box: player.playerBox };
         reacquire = true; // 同一人，不清狀態，但要讓 tracker 在新位置重新抓
+        blankNext = true; // 追丟期間 tracker 可能黏在別人身上
       } else {
         player = giveUpManualIfExpired(nowMs, cands.length, cands);
       }
@@ -323,11 +340,14 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       player = largest(cands);
       lockOnto(player, "lost", cands.length);
     }
-    others = facesExcept(cands, player);
+    setOthers(cands, player);
   }
 
-  function facesExcept(cands, player) {
-    return cands.filter((c) => c !== player && c.face).map((c) => c.face);
+  /** 記下玩家以外的人：臉（遮罩用）、中心（重新抓人時判斷離誰近） */
+  function setOthers(cands, player) {
+    const rest = cands.filter((c) => c !== player);
+    others = rest.filter((c) => c.face).map((c) => c.face);
+    otherCenters = rest.map((c) => c.center);
   }
 
   /** 手動鎖定追丟太久 → 退回自動選最大的人。回傳新鎖定的候選人（沒換回 null） */
@@ -371,6 +391,21 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     return maskCanvas;
   }
 
+  /** 全黑畫面（同尺寸）：讓 tracker 看不到任何人 → 放掉舊目標 */
+  function buildBlankInput(video) {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!maskCanvas) {
+      maskCanvas = document.createElement("canvas");
+      maskCtx = maskCanvas.getContext("2d");
+    }
+    if (maskCanvas.width !== w) maskCanvas.width = w;
+    if (maskCanvas.height !== h) maskCanvas.height = h;
+    maskCtx.fillStyle = "#000";
+    maskCtx.fillRect(0, 0, w, h);
+    return maskCanvas;
+  }
+
   /**
    * 每幀推論前呼叫：必要時先選人，回傳要送進 tracker 的畫面。
    * @param {{ songPlaying: boolean }} opts  播歌中不能停在辨認模式（不換人）
@@ -401,7 +436,17 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       scan(video, nowMs, aspect, "lost");
     }
 
-    if (reacquire && locked?.box) return buildMaskedInput(video, true);
+    lastInputBlank = false;
+    lastInputStrict = false;
+    if (reacquire && locked?.box) {
+      if (blankNext) {
+        blankNext = false;
+        lastInputBlank = true;
+        return buildBlankInput(video);
+      }
+      lastInputStrict = true;
+      return buildMaskedInput(video, true);
+    }
     // 畫面上沒有其他人 → 直接送原影片，省掉每幀畫 canvas
     return others.length > 0 ? buildMaskedInput(video, false) : video;
   }
@@ -419,9 +464,22 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     pendingResetTracking = false;
 
     const aspect = aspectOf(video);
-    const lm = landmarksList?.[0];
+    // 全黑那幀的輸出不採用（本來就該是空的）
+    const lm = lastInputBlank ? null : landmarksList?.[0];
     const m = lm && locked ? measurePerson(lm, aspect) : null;
-    if (m && isSamePerson(m, locked, aspect)) {
+    const same = m && isSamePerson(m, locked, aspect);
+    // 嚴格模式（重新抓人）放寬：locked 是「選人模型」量的，同一人在「追蹤模型」下
+    // 量出的肩寬／軀幹長可能差超過 MATCH_MAX_SIZE_RATIO（側坐、雙手交叉、低頭）。
+    // 用絕對門檻比會每幀都判成別人 → 追丟 → 重新選人又把 locked 改回選人的量法 →
+    // 永遠對不上，畫面卡住沒有骨架（2026-11-28 實測）。
+    // 嚴格模式畫面只剩玩家框，框內又比離其他人都近 → 就是玩家，改用追蹤的量測當基準。
+    const rebase = !same && m && lastInputStrict && isPlayerInStrictFrame(m, aspect);
+    if (same || rebase) {
+      if (rebase) {
+        perfLog.log("debug", "playerSelector", "重新抓回玩家（改用追蹤量測）", {
+          ...mismatchInfo(m, aspect),
+        });
+      }
       locked = {
         center: m.center,
         size: m.size,
@@ -429,12 +487,46 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       };
       lostSinceMs = null;
       reacquire = false;
+      mismatchLogged = false;
       return { landmarks: lm, switched, resetTracking };
     }
     // 沒追到，或追到別人（tracker 黏在舊目標上）→ 下一幀逼它在玩家框內重新偵測
-    if (m) reacquire = true;
+    if (m) {
+      reacquire = true;
+      blankNext = true; // 追到別人 = tracker 黏在別人身上，先讓它放手
+      if (!mismatchLogged) {
+        mismatchLogged = true;
+        perfLog.log("debug", "playerSelector", "追蹤結果不是鎖定者", {
+          strict: lastInputStrict,
+          ...mismatchInfo(m, aspect),
+        });
+      }
+    }
     lostSinceMs ??= nowMs;
     return { landmarks: null, switched, resetTracking };
+  }
+
+  /** 嚴格模式下 tracker 輸出的人：中心在玩家框內，且離玩家比離其他任何人都近 */
+  function isPlayerInStrictFrame(m, aspect) {
+    const b = locked.box;
+    if (!b) return false;
+    const { x, y } = m.center;
+    if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return false;
+    const d = (p) => Math.hypot((x - p.x) * aspect, y - p.y);
+    const dPlayer = d(locked.center);
+    return otherCenters.every((c) => dPlayer < d(c));
+  }
+
+  /** log 用：tracker 輸出和鎖定者差多少 */
+  function mismatchInfo(m, aspect) {
+    const dist = Math.hypot(
+      (m.center.x - locked.center.x) * aspect,
+      m.center.y - locked.center.y,
+    );
+    return {
+      distRatio: +(dist / locked.size).toFixed(2),
+      sizeRatio: +(m.size / locked.size).toFixed(2),
+    };
   }
 
   // ── 辨認模式 ──
@@ -448,7 +540,10 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
   function cancelPicking() {
     if (!picking) return;
     pendingResetTracking = true;
-    if (locked) reacquire = true;
+    if (locked) {
+      reacquire = true;
+      blankNext = true;
+    }
     setPicking(false);
   }
 
@@ -481,7 +576,7 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     if (!chosen) return false;
 
     lockOnto(chosen, "manual", pickCands.length, { isManual: true });
-    others = facesExcept(pickCands, chosen);
+    setOthers(pickCands, chosen);
     setPicking(false);
     return true;
   }
