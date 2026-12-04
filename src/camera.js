@@ -51,7 +51,17 @@ export async function startWebcam({
   });
 
   video.srcObject = state.stream;
-  perfLog.log("log", "camera", "Webcam started");
+  // 記下實際用的是哪支鏡頭與解析度：畫面變黑白時，用來分辨是選到 IR（Windows Hello）
+  // 鏡頭還是鏡頭自己進了低光源模式
+  const track = state.stream.getVideoTracks()[0];
+  const s = track?.getSettings?.() ?? {};
+  perfLog.log("log", "camera", "Webcam started", {
+    label: track?.label ?? null,
+    width: s.width ?? null,
+    height: s.height ?? null,
+    frameRate: s.frameRate ?? null,
+    facingMode: s.facingMode ?? null,
+  });
 
   if (!state._boundLoadedData) {
     state._boundLoadedData = () => startPredictLoop();

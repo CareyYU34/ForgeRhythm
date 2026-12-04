@@ -124,11 +124,14 @@ function toNote(text) {
  * 開頭的 rest 沒有前一擊 → 拍數另外回傳（leadingRestBeats），groove 與過門的處理不同。
  * auto = 自動音（"~"）：仍是一格，但不用打，跟著前一擊自動響。
  * offbeat = 不落在拍點上（8 分的 &、16 分的 e／a、三連的後兩下；rest 也佔位置）。
+ * hit = 這一格是這段譜的第幾擊（0 起算，不含自動音；自動音為 null）—— 打擊紀錄（hitReporter）用，
+ *   報表網站用它對回譜上的位置。
  */
 function parseTokens(text, unit) {
   const steps = [];
   let leadingRestBeats = 0;
   let position = 0;
+  let hitCount = 0;
   for (const token of text.trim().split(/\s+/)) {
     const { names, dur, auto } = parseToken(token);
     const beats = toBeats(dur ?? unitDur(unit));
@@ -139,7 +142,7 @@ function parseTokens(text, unit) {
       else leadingRestBeats += beats;
       continue;
     }
-    steps.push({ notes: names.map(toNote), beats, auto, offbeat });
+    steps.push({ notes: names.map(toNote), beats, auto, offbeat, hit: auto ? null : hitCount++ });
   }
   return { steps, leadingRestBeats };
 }
@@ -316,6 +319,8 @@ export function createGrooveEngine() {
   let grooveId, fillId, step, loopCount, loopTarget;
   /** 下一擊是換段的第一擊 → 加 crash（規則 6） */
   let crashNext;
+  /** 下一擊是新一段 groove 的第一擊（換段或 reset；打擊紀錄用，與 crash 無關） */
+  let segStartNext;
   /** 這個 groove 循環完要進的過門與實際要走的格子（進入 groove 時先挑好，peek 用） */
   let plannedFill, plannedFillSteps;
 
@@ -343,6 +348,7 @@ export function createGrooveEngine() {
     enterGroove(pick(START_GROOVE)); // 陣列則隨機
     step = 0;
     crashNext = false;
+    segStartNext = true;
   }
   reset();
 
@@ -357,6 +363,10 @@ export function createGrooveEngine() {
    *   openRound  這一擊是標 openRound 的 groove 打的（含過門前補的半輪，不含過門）（規則 7）
    *   roundStart 這一擊是一輪（或過門前半輪）的第一擊（規則 7）
    *   fullRound  這一擊屬於完整的一輪（規則 7）
+   *   sectionId  這一擊屬於哪段譜：過門 = fill id，其餘（含過門前由 groove 補的）= groove id
+   *   hitIndex   這一擊是該段譜的第幾擊（0 起算，不含自動音）
+   *   segStart   這一擊是新一段 groove 的第一擊（換段或 reset 後）
+   *   （後三者只給打擊紀錄用，見 hitReporter.js）
    *
    * @param {Function} [pickNext]  換段時挑下一個 groove：
    *   pickNext({ candidates: [{ id, density, special, age }], currentId, currentDensity }) → groove id
@@ -373,12 +383,18 @@ export function createGrooveEngine() {
     const roundStart = openRound && step === 0;
     // 完整的一輪 = 不在過門（過門前補的半輪屬於 plannedFillSteps，fillId 已設定）
     const fullRound = openRound && fillId === null;
+    // ⚠ 在 step++ 與 enterNext 之前取：enterNext 會改 grooveId／fillId
+    const sectionId = inFill ? fillId : grooveId;
+    const hitIndex = steps[step].hit;
+    const segStart = segStartNext;
     crashNext = false;
+    segStartNext = false;
     step++;
 
     /** 這段結束 → 換 groove；新段第一擊加 crash（這段最後一個音已有 crash 則不加） */
     const enterNext = () => {
       crashNext = !hasCrash(steps[steps.length - 1].notes);
+      segStartNext = true;
       enterGroove(
         pickNext
           ? pickNext({
@@ -408,7 +424,7 @@ export function createGrooveEngine() {
         else enterNext();
       }
     }
-    return { notes, beats, inFill, offbeat, autos, openRound, roundStart, fullRound };
+    return { notes, beats, inFill, offbeat, autos, openRound, roundStart, fullRound, sectionId, hitIndex, segStart };
   }
 
   /**

@@ -47,6 +47,8 @@ import { createPartSession } from "./songMode/partSession.js";
 import { createHitRouter } from "./songMode/hitRouter.js";
 import { createFreePlayRouter } from "./grooveMode/freePlayRouter.js";
 import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
+import { createHitReporter } from "./grooveMode/hitReporter.js";
+import { createSnapshotter } from "./grooveMode/snapshot.js";
 
 const video = document.getElementById("webcam");
 const canvas = document.getElementById("output");
@@ -297,11 +299,21 @@ const getPlayingSession = () =>
       ? partSession
       : null;
 
+// 打擊紀錄：節奏循環的每一擊上傳報表網站（ForgeRhythmReport）。一筆 log = 一次選人。
+// 截圖：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑（報表上按按鈕才顯示）。
+// ⚠ snapshotter、playerTracker 在下面才建立；這裡只傳 getter，第一擊時才會呼叫。
+let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新）
+const hitReporter = createHitReporter({
+  snapshot: () => snapshotter.capture(),
+});
+window.addEventListener("pagehide", () => hitReporter.pageUnload());
+
 // 自由模式分流：位置對應（原 zoneSound 查表）或節奏循環。
 const freePlayRouter = createFreePlayRouter({
   audio: audioEngine,
   playZone,
   getFreeStyle: () => state.freeStyle,
+  onGrooveHit: (hit, confirmed, nowMs) => hitReporter.recordHit(hit, confirmed, nowMs),
 });
 
 const hitRouter = createHitRouter({
@@ -327,6 +339,7 @@ audioEngine.setHitSoundListener((soundId) => {
 const PICK_BTN_IDLE_HTML = '<i class="fas fa-user-check"></i> 選擇玩家';
 const playerTracker = createPlayerTracker({
   getSelectorLandmarker: () => state.poseSelectorLandmarker,
+  onSelectStage: (reason) => hitReporter.startLog(reason),
   onPickingChange: (picking) => {
     playerPicking = picking;
     applyCameraFeedVisibility();
@@ -338,6 +351,14 @@ const playerTracker = createPlayerTracker({
         : PICK_BTN_IDLE_HTML;
     }
   },
+});
+
+// 打擊紀錄截圖：骨架用最近一幀追蹤結果，旁人的臉／玩家框來自 playerTracker（與 tracker 輸入同一份）
+const snapshotter = createSnapshotter({
+  video,
+  getLandmarks: () => lastPoseLandmarks,
+  getOtherFaces: () => playerTracker.getOtherFaces(),
+  getPlayerBox: () => playerTracker.getPlayerBox(),
 });
 
 /** 點擊位置 → 影像正規化座標（canvas 有 CSS scaleX(-1) 鏡像，要翻回來） */
@@ -373,6 +394,7 @@ const predictWebcam = createPredictWebcam({
   },
   // 每幀 pose callback 裡會呼叫這個，把 landmarks 餵給校準引擎與監控引擎
   onFrame: (poseLandmarks, nowMs) => {
+    lastPoseLandmarks = poseLandmarks;
     calibration.feedFrame(poseLandmarks, nowMs);
 
     // ── 監控引擎每幀更新 ──
@@ -424,6 +446,7 @@ const stopCam = () => {
   //   否則會留下「有背景/影片在播但打什麼都沒反應」的狀態。
   songSession.exit("camera-off");
   partSession.exit("camera-off");
+  hitReporter.endLog("camera_off");
   monitor.stop();
   // 重開鏡頭 = 重新整理網頁：校準流程（含已完成的結果）、節點狀態、
   // 可見度閾值、自適應漂移過的門檻全部歸零，開鏡頭後重新冷啟動。

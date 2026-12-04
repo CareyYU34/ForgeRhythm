@@ -155,8 +155,8 @@ function faceOf(landmarks, size, aspect) {
   return { x: sx / n, y: sy / n - r * 0.15, r };
 }
 
-/** 在 ctx 上把臉塗黑（w、h 為影像像素尺寸） */
-function paintFace(ctx, f, w, h) {
+/** 在 ctx 上把臉塗黑（w、h 為影像像素尺寸）；打擊紀錄的截圖也用它遮旁人的臉 */
+export function paintFace(ctx, f, w, h) {
   ctx.fillStyle = "#000";
   ctx.beginPath();
   ctx.ellipse(f.x * w, f.y * h, f.r * h, f.r * h * 1.2, 0, 0, Math.PI * 2);
@@ -180,8 +180,11 @@ function aspectOf(video) {
  * @param {Object} deps
  * @param {() => any} deps.getSelectorLandmarker  多人、IMAGE 模式的 landmarker（未載入回 null）
  * @param {(picking: boolean) => void} [deps.onPickingChange]  辨認模式進出（UI 用）
+ * @param {(reason: "initial"|"lost"|"pick") => void} [deps.onSelectStage]
+ *   進入第一階段（選人）的那一刻，每次進入只通知一次（之後重複掃描不再通知）：
+ *   開鏡頭後第一次選人／追丟超過 LOST_MS／按「選擇玩家」。打擊紀錄（hitReporter）用來切 log。
  */
-export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) {
+export function createPlayerTracker({ getSelectorLandmarker, onPickingChange, onSelectStage }) {
   let locked = null; // { center, size, box }
   let manual = false; // 目前的鎖定是使用者手動點選的
   let others = []; // 最近一次選人看到的其他人的臉 [{ x, y, r }]
@@ -211,10 +214,24 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
   let scanCanvas = null; // 選人逐一遮臉用
   let scanCtx = null;
 
+  // 目前在第一階段（選人）中：onSelectStage 已通知過，鎖定或取消辨認時清掉
+  let inSelectStage = false;
+  function enterSelectStage(reason) {
+    if (inSelectStage) return;
+    inSelectStage = true;
+    onSelectStage?.(reason);
+  }
+
+  // 辨認模式上一次記錄的結果（只在改變時寫 log）
+  let lastPickPeople = null;
+  let lastPickStop = null;
+
   function setPicking(on) {
     if (picking === on) return;
     picking = on;
     if (!on) pickCands = [];
+    lastPickPeople = null;
+    lastPickStop = null;
     onPickingChange?.(on);
   }
 
@@ -232,11 +249,13 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     lastInputBlank = false;
     blankNext = false;
     mismatchLogged = false;
+    inSelectStage = false;
     setPicking(false);
   }
 
   function lockOnto(c, reason, people, { isManual = false } = {}) {
     const wasLocked = locked !== null;
+    inSelectStage = false;
     locked = { center: c.center, size: c.size, box: c.playerBox };
     manual = isManual;
     lostSinceMs = null;
@@ -264,6 +283,9 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
 
     const cands = [];
     let source = video;
+    // 為什麼停止找下一人（診斷用）：none 模型沒找到人／unmeasurable 找到但肩髖都看不到／
+    // duplicate 遮臉後找回同一人／noFace 看不到臉遮不掉／max 已達上限
+    let stop = "max";
     for (let pass = 0; pass < PLAYER_TUNING.SELECTOR_MAX_PEOPLE; pass++) {
       let result;
       try {
@@ -271,13 +293,24 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       } catch (err) {
         perfLog.log("warn", "playerSelector", "選人偵測失敗", { error: String(err) });
         if (pass === 0) return null;
+        stop = "error";
         break;
       }
       const lm = result.landmarks?.[0];
-      const m = lm ? measurePerson(lm, aspect) : null;
-      if (!m) break;
+      if (!lm) {
+        stop = "none";
+        break;
+      }
+      const m = measurePerson(lm, aspect);
+      if (!m) {
+        stop = "unmeasurable";
+        break;
+      }
       // 遮了臉還找到同一人（臉沒遮乾淨）→ 不再找下去
-      if (cands.some((c) => isSamePerson(m, c, aspect))) break;
+      if (cands.some((c) => isSamePerson(m, c, aspect))) {
+        stop = "duplicate";
+        break;
+      }
       const face = faceOf(lm, m.size, aspect);
       cands.push({
         landmarks: lm,
@@ -286,7 +319,10 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
         playerBox: boxOf(lm, PLAYER_TUNING.PLAYER_BOX_MARGIN),
         otherBox: boxOf(lm, PLAYER_TUNING.OTHER_BOX_MARGIN),
       });
-      if (!face) break; // 看不到臉就遮不掉，再找只會找回他
+      if (!face) {
+        stop = "noFace"; // 看不到臉就遮不掉，再找只會找回他
+        break;
+      }
       if (pass === 0) {
         if (!scanCanvas) {
           scanCanvas = document.createElement("canvas");
@@ -301,11 +337,17 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     }
     const scanMs = performance.now() - t0;
 
-    // 辨認模式每 0.3 秒一次，不記（會洗掉其他 log）
+    const info = { people: cands.length, stop, scanMs: +scanMs.toFixed(1) };
     if (why !== "pick") {
-      perfLog.log("debug", "playerSelector", `選人（${why}）`, {
-        people: cands.length,
-        scanMs: +scanMs.toFixed(1),
+      perfLog.log("debug", "playerSelector", `選人（${why}）`, info);
+    } else if (cands.length !== lastPickPeople || stop !== lastPickStop) {
+      // 辨認模式每 0.3 秒掃一次：只在人數或停止原因改變時記（避免洗掉其他 log）
+      lastPickPeople = cands.length;
+      lastPickStop = stop;
+      perfLog.log("log", "playerSelector", `辨認模式：找到 ${cands.length} 人`, {
+        ...info,
+        size: cands.map((c) => +c.size.toFixed(3)),
+        video: `${w}x${h}`,
       });
     }
     return cands;
@@ -427,12 +469,14 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     }
 
     if (!locked) {
+      enterSelectStage("initial");
       scan(video, nowMs, aspect, "initial");
     } else if (
       lostSinceMs !== null &&
       nowMs - lostSinceMs >= PLAYER_TUNING.LOST_MS &&
       nowMs - lastScanMs >= PLAYER_TUNING.LOST_RESCAN_MS
     ) {
+      enterSelectStage("lost");
       scan(video, nowMs, aspect, "lost");
     }
 
@@ -488,6 +532,7 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
       lostSinceMs = null;
       reacquire = false;
       mismatchLogged = false;
+      if (!picking) inSelectStage = false; // 追丟後自己追回來 = 回到第二階段
       return { landmarks: lm, switched, resetTracking };
     }
     // 沒追到，或追到別人（tracker 黏在舊目標上）→ 下一幀逼它在玩家框內重新偵測
@@ -533,12 +578,14 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
 
   function startPicking() {
     lastScanMs = -Infinity; // 進入後第一幀就掃
+    enterSelectStage("pick");
     setPicking(true);
   }
 
   /** 取消：回到原本鎖定的人。期間沒追蹤，跨幀狀態已過時 → 要清 */
   function cancelPicking() {
     if (!picking) return;
+    if (locked) inSelectStage = false; // 回到第二階段（沒鎖定過的話仍在第一階段）
     pendingResetTracking = true;
     if (locked) {
       reacquire = true;
@@ -614,5 +661,9 @@ export function createPlayerTracker({ getSelectorLandmarker, onPickingChange }) 
     pickAt,
     isPicking: () => picking,
     getPickCandidates,
+    /** 最近一次選人看到的其他人的臉 [{ x, y, r }]（正規化座標；打擊紀錄截圖遮臉用） */
+    getOtherFaces: () => others.slice(),
+    /** 目前鎖定的玩家框 { x0, y0, x1, y1 }（正規化座標），沒鎖定回 null */
+    getPlayerBox: () => (locked?.box ? { ...locked.box } : null),
   };
 }

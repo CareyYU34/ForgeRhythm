@@ -93,6 +93,12 @@
  * 自動音的 choke 與 chick 落在排程時間點，自動音被取消時一併取消。
  * 閒置歸零時，還在響的開鈸在 IDLE_HAT_FADE_MS 內淡出（停下不打時沒有「下一顆音」）。
  *
+ * ═══ 打擊紀錄（onGrooveHit）═══
+ *
+ * 每一擊（併擊不算）在發完聲後回報：這一擊在譜上的位置（引擎的 sectionId／hitIndex／segStart）、
+ * 是否閒置歸零後的第一擊、哪隻手或膝蓋，以及手速是否已量完（confirmed）。
+ * main.js 把它接到 hitReporter（上傳報表網站）；這裡不知道有沒有人在收。
+ *
  * ⚠ 畫面上不顯示速度數字（手速或音樂速度都不顯示）：音樂速度是系統端的選擇，
  *   手速顯示出來也只讓人分心。畫面只顯示速度狀態（getTempoState，main.js 標籤）；
  *   要看速度變化請看 [tempo] log。
@@ -163,8 +169,9 @@ export const SPECIAL_BPM_MAX = 150;
  * @param {Object}   deps.audio         audioEngine（需 playMidi、playMidiAt、chokeOpenHats、now）
  * @param {Function} deps.playZone      原本的 audioEngine.playZone（位置對應用）
  * @param {Function} deps.getFreeStyle  取得當下打法："groove"｜"mapping"
+ * @param {Function} [deps.onGrooveHit] 打擊紀錄（見檔頭）：(hit, confirmed, nowMs)
  */
-export function createFreePlayRouter({ audio, playZone, getFreeStyle }) {
+export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHit }) {
   const engine = createGrooveEngine();
   const tracker = createTempoTracker();
   const hatOpener = createHatOpener();
@@ -175,6 +182,8 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle }) {
   let scheduledChokes = [];
   /** 這段閒置已歸零過（預覽與打擊共用，避免歸零兩次） */
   let idleResetDone = false;
+  /** 歸零後還沒有打擊（打擊紀錄的 reset 標記；歸零可能在預覽時發生，不一定在打擊當下） */
+  let resetSinceLastHit = false;
   /** 特殊節奏：目前的等待長度、到期時間（null = 還沒開始計時；Infinity = 正在特殊節奏中） */
   let specialWaitMs = SPECIAL_FIRST_MS;
   let specialDueMs = null;
@@ -306,6 +315,7 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle }) {
     specialDueMs = null;
     specialReady = false;
     idleResetDone = true;
+    resetSinceLastHit = true;
     trace(`[tempo] 閒置 ${fmt(nowMs - lastHitMs)}ms → 歸零`, { kind: "idleReset", idleMs: nowMs - lastHitMs });
     hitNo = 0;
   }
@@ -415,6 +425,21 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle }) {
       playNotes(notes);
       // ⚠ 在 tracker.hit 之後：手速要含這一擊剛結算的間隔
       scheduleAutos(autos, step.beats);
+
+      onGrooveHit?.(
+        {
+          g: step.sectionId,
+          kind: step.inFill ? "fill" : "groove",
+          step: step.hitIndex,
+          beats: +step.beats.toFixed(4),
+          seg: step.segStart,
+          reset: resetSinceLastHit,
+          src: (side === "left" ? "L" : "R") + (zoneId === "heel" ? "K" : ""),
+        },
+        tracker.getTempoState().state !== "measuring",
+        nowMs,
+      );
+      resetSinceLastHit = false;
     },
 
     /**
