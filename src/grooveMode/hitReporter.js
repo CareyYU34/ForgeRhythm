@@ -1,8 +1,12 @@
 /**
  * grooveMode/hitReporter.js
  *
- * 職責：把節奏循環模式的每一擊（打在譜上的哪一格、什麼時候打）上傳到報表網站
- * （ForgeRhythmReport，另一個專案；`node server.js` 起在 REPORT_TUNING.URL）。
+ * 職責：把節奏循環模式的每一擊（打在譜上的哪一格、什麼時候打）上傳，給報表網站
+ * （ForgeRhythmReport，另一個專案）分析。送到哪裡依 App 開在哪裡自動決定（resolveTarget）：
+ *
+ *   本機（localhost）     → 本機報表伺服器 REPORT_TUNING.LOCAL_URL（`node server.js`）
+ *   其他（學校伺服器等）  → 同網站的 REPORT_TUNING.SERVER_URL（/forge-api/data，見 ForgeRhythm_Log指南）
+ *                           資料寫進伺服器的 data.jsonl，用 FileZilla 抓回來在報表頁「載入檔案」看
  *
  * ═══ 一筆 log ═══
  *
@@ -31,28 +35,37 @@
  *
  * ═══ 傳送 ═══
  *
- * POST 純文字（一行一個 JSON）：text/plain 是「簡單請求」，跨來源也不用 CORS preflight，
- * sendBeacon（關頁時）也能用。伺服器沒開不影響遊戲：送失敗的事件留在佇列下次再送
- * （上限 MAX_QUEUE 行，超過丟最舊的），只在 pose log 警告一次。
+ * 本機：一次 POST 多行（text/plain，一行一個 JSON）。text/plain 是「簡單請求」，跨來源
+ *   （App 在 Live Server 5500、報表在 8787）也不用 CORS preflight，sendBeacon（關頁時）也能用。
+ * 伺服器：照指南一個請求一個 JSON（application/json，同網站不用 CORS）。
+ * 一批打擊最多 MAX_HITS_PER_EVENT 擊（確認時一次補送很多擊也會切開，單一請求不會太大）。
+ * 伺服器沒開不影響遊戲：送失敗的事件留在佇列下次再送（上限 MAX_QUEUE 行，超過丟最舊的），
+ * 只在 pose log 警告一次。
  *
  * ═══ 截圖 ═══
  *
  * 確認報表上的 log 打的是不是對的人：這筆 log 的第一擊、閒置歸零後的第一擊、log 結束時各拍一張
- * （snapshot.js：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑）。送到 /api/snapshot（與 URL 同一台），
- * 一張一個請求：純文字 JSON { session, log, tag: "first"|"reset"|"end", t, image: JPEG dataURL }。
- * 伺服器存成檔案並在 data.jsonl 記一行 snapshot 事件。送失敗留著下次再送（上限 MAX_SHOTS 張）。
+ * （snapshot.js：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑）。一張一個請求：
+ *   { session, event: "snapshot", log, tag: "first"|"reset"|"end", t, image: JPEG dataURL }
+ * 本機送到 /api/snapshot：報表伺服器存成檔案，data.jsonl 只記檔名。
+ * 伺服器送到同一個 SERVER_URL：整張圖（base64，約 27KB）就是 data.jsonl 的一行。
+ * 送失敗留著，SHOT_RETRY_MS 後重試（上限 MAX_SHOTS 張）。
  */
 
 import { GROOVES, FILLS } from "./grooveTable.js";
 import { perfLog } from "../poseEngine/perfLog.js";
 
 export const REPORT_TUNING = {
-  /** 報表網站的收資料端點 */
-  URL: "http://localhost:8787/api/ingest",
+  /** App 開在本機時：本機報表伺服器的收資料端點（截圖送同一台的 /api/snapshot） */
+  LOCAL_URL: "http://localhost:8787/api/ingest",
+  /** App 開在伺服器上時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
+  SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
   APP_VERSION: "0.4.22",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
+  /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
+  MAX_HITS_PER_EVENT: 200,
   /** 有未送的打擊時，最多等多久就送（ms） */
   FLUSH_MS: 5000,
   /** 確認前最多存幾擊（打很久都量不出手速時不無限增長） */
@@ -81,15 +94,31 @@ function tableOf(defs) {
   return out;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ""]);
+
+/**
+ * 送到哪裡：App 開在本機 → 本機報表伺服器；否則 → 同網站的 SERVER_URL。
+ * @returns {{ local: boolean, ingest: string, shot: string, type: string }}
+ *   type = 送出的 Content-Type（本機 text/plain 免 preflight；伺服器照指南 application/json）
+ */
+export function resolveTarget(hostname = globalThis.location?.hostname ?? "") {
+  if (LOCAL_HOSTS.has(hostname)) {
+    const ingest = REPORT_TUNING.LOCAL_URL;
+    return { local: true, ingest, shot: ingest.replace(/\/api\/ingest$/, "/api/snapshot"), type: "text/plain" };
+  }
+  return { local: false, ingest: REPORT_TUNING.SERVER_URL, shot: REPORT_TUNING.SERVER_URL, type: "application/json" };
+}
+
 /**
  * @param {Object} [opts]
- * @param {string} [opts.url]  收打擊的端點；截圖送到同一台的 /api/snapshot
+ * @param {ReturnType<typeof resolveTarget>} [opts.target]  送到哪裡（預設依網址自動判斷）
  * @param {(opts?: { sync?: boolean }) => any} [opts.snapshot]
  *   拍一張，見 snapshot.js（sync 時直接回傳 { image, drawMs, encodeMs }|null，否則回傳 Promise）
  */
-export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } = {}) {
+export function createHitReporter({ target = resolveTarget(), snapshot = null } = {}) {
   const session = uuid();
-  const shotUrl = url.replace(/\/api\/ingest$/, "/api/snapshot");
+  const url = target.ingest;
+  const shotUrl = target.shot;
   /** 待送的截圖（已序列化的 JSON） */
   let shots = [];
   let sendingShots = false;
@@ -118,11 +147,24 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
     }, REPORT_TUNING.FLUSH_MS);
   }
 
+  /** 打擊排進佇列：超過 MAX_HITS_PER_EVENT 擊切成多個事件 */
+  function enqueueHits(confirmed, hits) {
+    for (let i = 0; i < hits.length; i += REPORT_TUNING.MAX_HITS_PER_EVENT) {
+      enqueue({ event: "hits", log: log.id, confirmed, hits: hits.slice(i, i + REPORT_TUNING.MAX_HITS_PER_EVENT) });
+    }
+  }
+
   /** 已確認的打擊排進佇列 */
   function flushBatch() {
     if (!log || !log.batch.length) return;
-    enqueue({ event: "hits", log: log.id, confirmed: true, hits: log.batch });
+    enqueueHits(true, log.batch);
     log.batch = [];
+  }
+
+  /** POST 一個 body；回應不是 2xx 就丟錯 */
+  async function post(to, body, keepalive) {
+    const res = await fetch(to, { method: "POST", headers: { "Content-Type": target.type }, body, keepalive });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
   }
 
   async function send() {
@@ -130,24 +172,27 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
     sending = true;
     const lines = queue;
     queue = [];
-    const body = lines.join("\n");
+    let done = 0; // 已送出的行數（伺服器一行一個請求，中途失敗只把沒送的放回去）
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain" },
-        body,
-        keepalive: body.length < REPORT_TUNING.KEEPALIVE_MAX_BYTES,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (target.local) {
+        const body = lines.join("\n");
+        await post(url, body, body.length < REPORT_TUNING.KEEPALIVE_MAX_BYTES);
+        done = lines.length;
+      } else {
+        // 依序送：同時只有一個 keepalive 請求，不會撞到瀏覽器 64KB 的合計上限
+        for (; done < lines.length; done++) {
+          await post(url, lines[done], lines[done].length < REPORT_TUNING.KEEPALIVE_MAX_BYTES);
+        }
+      }
       if (failWarned) {
         failWarned = false;
         perfLog.log("log", "hitReporter", "打擊紀錄恢復上傳", { url });
       }
     } catch (err) {
-      queue = [...lines, ...queue].slice(-REPORT_TUNING.MAX_QUEUE);
+      queue = [...lines.slice(done), ...queue].slice(-REPORT_TUNING.MAX_QUEUE);
       if (!failWarned) {
         failWarned = true;
-        perfLog.log("warn", "hitReporter", "打擊紀錄上傳失敗（報表伺服器沒開？之後會重試）", {
+        perfLog.log("warn", "hitReporter", "打擊紀錄上傳失敗（伺服器沒開？之後會重試）", {
           url,
           error: String(err),
         });
@@ -159,14 +204,15 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
 
   /** 關頁時：sendBeacon 不會被頁面關閉中斷 */
   function sendBeacon() {
-    if (queue.length) {
-      const ok = navigator.sendBeacon?.(url, new Blob([queue.join("\n")], { type: "text/plain" }));
-      if (ok) queue = [];
+    const beacon = (to, body) => !!navigator.sendBeacon?.(to, new Blob([body], { type: target.type }));
+    if (target.local) {
+      if (queue.length && beacon(url, queue.join("\n"))) queue = [];
+    } else {
+      queue = queue.filter((line) => !beacon(url, line));
     }
-    shots = shots.filter((body) => !navigator.sendBeacon?.(shotUrl, new Blob([body], { type: "text/plain" })));
+    shots = shots.filter((body) => !beacon(shotUrl, body));
   }
 
-  /** 拍一張排進待送（鏡頭沒畫面就不拍） */
   /**
    * 拍一張排進待送（鏡頭沒畫面就不拍）。畫圖同步、壓縮在背景，壓好才排進去並送出。
    * sync = 關頁：同步壓好直接排進去，讓接著的 sendBeacon 帶走。
@@ -184,7 +230,7 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
         drawMs: +r.drawMs.toFixed(2),
         encodeMs: +r.encodeMs.toFixed(2),
       });
-      shots.push(JSON.stringify({ session, log: logId, tag, t, image: r.image }));
+      shots.push(JSON.stringify({ session, event: "snapshot", log: logId, tag, t, image: r.image }));
       if (shots.length > REPORT_TUNING.MAX_SHOTS) shots.splice(0, shots.length - REPORT_TUNING.MAX_SHOTS);
     };
     let p;
@@ -214,8 +260,7 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
       while (shots.length) {
         const body = shots[0];
         try {
-          const res = await fetch(shotUrl, { method: "POST", headers: { "Content-Type": "text/plain" }, body });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          await post(shotUrl, body, false);
         } catch (err) {
           if (!shotWarned) {
             shotWarned = true;
@@ -239,7 +284,7 @@ export function createHitReporter({ url = REPORT_TUNING.URL, snapshot = null } =
     if (log.t0 !== null) {
       shoot("end", nowMs - log.t0, reason === "page_unload");
       // 到結束都沒確認：確認前存的那些照送，標 confirmed: false
-      if (log.pre.length) enqueue({ event: "hits", log: log.id, confirmed: false, hits: log.pre });
+      if (log.pre.length) enqueueHits(false, log.pre);
       flushBatch();
       enqueue({ event: "log_end", log: log.id, reason, hits: log.seq, dur: Math.round(nowMs - log.t0) });
     }
