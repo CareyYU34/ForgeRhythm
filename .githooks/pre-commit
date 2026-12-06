@@ -1,0 +1,3 @@
+#!/bin/sh
+# 擋下含密鑰或玩家資料的 commit（見 check-secrets）
+exec "$(dirname "$0")/check-secrets" staged

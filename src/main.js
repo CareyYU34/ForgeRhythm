@@ -47,7 +47,8 @@ import { createPartSession } from "./songMode/partSession.js";
 import { createHitRouter } from "./songMode/hitRouter.js";
 import { createFreePlayRouter } from "./grooveMode/freePlayRouter.js";
 import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
-import { createHitReporter } from "./grooveMode/hitReporter.js";
+import { createHitReporter, resolveTarget } from "./grooveMode/hitReporter.js";
+import { readJsonl, countLines, clearLines } from "./grooveMode/browserStore.js";
 import { createSnapshotter } from "./grooveMode/snapshot.js";
 
 const video = document.getElementById("webcam");
@@ -304,7 +305,7 @@ const getPlayingSession = () =>
 // ⚠ snapshotter、playerTracker 在下面才建立；這裡只傳 getter，第一擊時才會呼叫。
 let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新）
 const hitReporter = createHitReporter({
-  snapshot: () => snapshotter.capture(),
+  snapshot: (opts) => snapshotter.capture(opts),
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
@@ -510,6 +511,32 @@ function exportPoseLog(log = perfLog.getLog()) {
   a.remove();
   // 釋放 blob URL（延後一點，確保下載已啟動）
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * 匯出存在瀏覽器的打擊紀錄（data.jsonl 格式，報表頁「載入檔案」讀）。
+ * 只匯出已存進去的：正在打的這一筆要關鏡頭（結束 log）後才完整。
+ */
+async function exportHitRecords() {
+  const text = await readJsonl();
+  if (!text) return alert("還沒有打擊紀錄");
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const url = URL.createObjectURL(new Blob([text], { type: "application/x-ndjson" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `forgeRhythm-data-${stamp}.jsonl`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 清除存在瀏覽器的打擊紀錄（先確認；建議先匯出） */
+async function clearHitRecords() {
+  const n = await countLines();
+  if (!n) return alert("還沒有打擊紀錄");
+  if (!confirm(`清除這台電腦存的打擊紀錄（${n} 行，含截圖）？清除後無法復原，請先匯出。`)) return;
+  await clearLines();
 }
 
 // ── 診斷紀錄的開關（本地端限定，見 poseEngine/perfLog.js）──
@@ -737,6 +764,10 @@ async function bootstrap() {
     showExportLog: perfLog.isLocal(),
     onExportLog: () => exportPoseLog(),
     onToggleRecordLog: toggleManualPerfLog,
+    // 打擊紀錄存在瀏覽器（GitHub Pages）時才有：匯出給報表頁「載入檔案」
+    showHitExport: resolveTarget().kind === "browser",
+    onExportHits: exportHitRecords,
+    onClearHits: clearHitRecords,
   });
 
   // 影片控制列速度變更時，反向同步到設定面板的速度選單，維持兩邊一致。

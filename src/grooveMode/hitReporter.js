@@ -4,9 +4,11 @@
  * 職責：把節奏循環模式的每一擊（打在譜上的哪一格、什麼時候打）上傳，給報表網站
  * （ForgeRhythmReport，另一個專案）分析。送到哪裡依 App 開在哪裡自動決定（resolveTarget）：
  *
- *   本機（localhost）     → 本機報表伺服器 REPORT_TUNING.LOCAL_URL（`node server.js`）
- *   其他（學校伺服器等）  → 同網站的 REPORT_TUNING.SERVER_URL（/forge-api/data，見 ForgeRhythm_Log指南）
- *                           資料寫進伺服器的 data.jsonl，用 FileZilla 抓回來在報表頁「載入檔案」看
+ *   本機（localhost）         → 本機報表伺服器 REPORT_TUNING.LOCAL_URL（`node server.js`）
+ *   學校（SCHOOL_HOST）       → 同網站的 REPORT_TUNING.SERVER_URL（/forge-api/data，見 ForgeRhythm_Log指南）
+ *                               寫進學校的 data.jsonl，報表頁（GitHub Pages）帶密鑰自動讀
+ *   其他（GitHub Pages 等）   → 不上傳，存在玩家瀏覽器（browserStore.js，IndexedDB）
+ *                               設定面板「匯出打擊紀錄」→ 報表頁「載入檔案」
  *
  * ═══ 一筆 log ═══
  *
@@ -54,14 +56,17 @@
 
 import { GROOVES, FILLS } from "./grooveTable.js";
 import { perfLog } from "../poseEngine/perfLog.js";
+import { appendLines } from "./browserStore.js";
 
 export const REPORT_TUNING = {
   /** App 開在本機時：本機報表伺服器的收資料端點（截圖送同一台的 /api/snapshot） */
   LOCAL_URL: "http://localhost:8787/api/ingest",
-  /** App 開在伺服器上時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
+  /** 學校伺服器的網址（只有開在這裡才送 SERVER_URL） */
+  SCHOOL_HOST: "imuse.ncnu.edu.tw",
+  /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.4.23",
+  APP_VERSION: "0.4.24",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
@@ -97,16 +102,19 @@ function tableOf(defs) {
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ""]);
 
 /**
- * 送到哪裡：App 開在本機 → 本機報表伺服器；否則 → 同網站的 SERVER_URL。
- * @returns {{ local: boolean, ingest: string, shot: string, type: string }}
- *   type = 送出的 Content-Type（本機 text/plain 免 preflight；伺服器照指南 application/json）
+ * 送到哪裡：本機 → 本機報表伺服器；學校 → 同網站的 SERVER_URL；其他 → 存在瀏覽器。
+ * @returns {{ kind: "local"|"school"|"browser", local: boolean, ingest: string, shot: string, type: string }}
+ *   type = 送出的 Content-Type（本機 text/plain 免 preflight；學校照指南 application/json）
  */
 export function resolveTarget(hostname = globalThis.location?.hostname ?? "") {
   if (LOCAL_HOSTS.has(hostname)) {
     const ingest = REPORT_TUNING.LOCAL_URL;
-    return { local: true, ingest, shot: ingest.replace(/\/api\/ingest$/, "/api/snapshot"), type: "text/plain" };
+    return { kind: "local", local: true, ingest, shot: ingest.replace(/\/api\/ingest$/, "/api/snapshot"), type: "text/plain" };
   }
-  return { local: false, ingest: REPORT_TUNING.SERVER_URL, shot: REPORT_TUNING.SERVER_URL, type: "application/json" };
+  if (hostname === REPORT_TUNING.SCHOOL_HOST) {
+    return { kind: "school", local: false, ingest: REPORT_TUNING.SERVER_URL, shot: REPORT_TUNING.SERVER_URL, type: "application/json" };
+  }
+  return { kind: "browser", local: false, ingest: "browser", shot: "browser", type: "application/json" };
 }
 
 /**
@@ -172,9 +180,13 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null } 
     sending = true;
     const lines = queue;
     queue = [];
+    let ok = false;
     let done = 0; // 已送出的行數（伺服器一行一個請求，中途失敗只把沒送的放回去）
     try {
-      if (target.local) {
+      if (target.kind === "browser") {
+        await appendLines(lines);
+        done = lines.length;
+      } else if (target.local) {
         const body = lines.join("\n");
         await post(url, body, body.length < REPORT_TUNING.KEEPALIVE_MAX_BYTES);
         done = lines.length;
@@ -184,6 +196,7 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null } 
           await post(url, lines[done], lines[done].length < REPORT_TUNING.KEEPALIVE_MAX_BYTES);
         }
       }
+      ok = true;
       if (failWarned) {
         failWarned = false;
         perfLog.log("log", "hitReporter", "打擊紀錄恢復上傳", { url });
@@ -200,10 +213,18 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null } 
     } finally {
       sending = false;
     }
+    // 送的期間又排進來的（例如上一批還在送時 log 就結束了）接著送；失敗就等下次觸發
+    if (ok && queue.length) send();
   }
 
   /** 關頁時：sendBeacon 不會被頁面關閉中斷 */
   function sendBeacon() {
+    if (target.kind === "browser") {
+      appendLines([...queue, ...shots]).catch(() => {});
+      queue = [];
+      shots = [];
+      return;
+    }
     const beacon = (to, body) => !!navigator.sendBeacon?.(to, new Blob([body], { type: target.type }));
     if (target.local) {
       if (queue.length && beacon(url, queue.join("\n"))) queue = [];
@@ -260,7 +281,8 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null } 
       while (shots.length) {
         const body = shots[0];
         try {
-          await post(shotUrl, body, false);
+          if (target.kind === "browser") await appendLines([body]);
+          else await post(shotUrl, body, false);
         } catch (err) {
           if (!shotWarned) {
             shotWarned = true;

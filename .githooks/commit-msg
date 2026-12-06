@@ -1,0 +1,3 @@
+#!/bin/sh
+# commit 訊息也不能有密鑰（見 check-secrets）
+exec "$(dirname "$0")/check-secrets" message "$1"

@@ -310,6 +310,11 @@ export function initSettingsPanel({
   onExportLog,
   // 手動記錄：點一下開始、再點一下停止並匯出。回傳切換後是否正在記錄。
   onToggleRecordLog,
+  // ── 打擊紀錄（App 開在 GitHub Pages 時存在瀏覽器，見 grooveMode/browserStore.js）──
+  // showHitExport 為 true 時渲染「匯出打擊紀錄」「清除打擊紀錄」。
+  showHitExport = false,
+  onExportHits,
+  onClearHits,
 }) {
   const controlsEl = panelEl.querySelector("#runtimeControls");
   const debugControlsEl = panelEl.querySelector("#debugControls");
@@ -490,6 +495,13 @@ export function initSettingsPanel({
       );
     }
     if (buttonGroup.children.length) debugControlsEl.appendChild(buttonGroup);
+
+    if (showHitExport) {
+      const hitGroup = inlineGroup("settings-button-group");
+      hitGroup.appendChild(createButtonControl({ id: "exportHitsBtn", label: "匯出打擊紀錄", onClick: onExportHits }));
+      hitGroup.appendChild(createButtonControl({ id: "clearHitsBtn", label: "清除打擊紀錄", onClick: onClearHits }));
+      debugControlsEl.appendChild(hitGroup);
+    }
   }
 
   toggleBtn.addEventListener("click", (e) => {
