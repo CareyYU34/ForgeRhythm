@@ -1,0 +1,2 @@
+# hook 是 sh 腳本：一律 LF（CRLF 會讓 sh 執行失敗）
+.githooks/* text eol=lf
