@@ -301,6 +301,9 @@ export function initSettingsPanel({
   onShowCameraFeedChange,
   onShowPFOverlayChange,
   onKneeTriggerChange,
+  // 畫面模塊開關：{ kit, track, energy } 初始值；onHudModuleChange(key, value)
+  hudModules,
+  onHudModuleChange,
   // 讀取即時（自動化調整後）的可見度閾值。adaptiveMonitor 會在背景漂移
   // state.visibilityThreshold，UI 端輪詢此函式把最新值反映到控制項顯示。
   getLiveVisibilityThreshold,
@@ -381,6 +384,27 @@ export function initSettingsPanel({
         onChange: onFreeStyleChange,
       }),
     );
+
+    // 畫面模塊（節奏循環，見 grooveMode/grooveHud.js）：現場依需求即時開關
+    if (hudModules && typeof onHudModuleChange === "function") {
+      controlsEl.appendChild(sectionTitle("畫面模塊（節奏循環）"));
+      const moduleGroup = inlineGroup();
+      for (const [key, label] of [
+        ["kit", "① 鼓組"],
+        ["track", "② 挑戰軌道"],
+        ["energy", "③ 能量條"],
+      ]) {
+        moduleGroup.appendChild(
+          createToggleControl({
+            id: `hudModule-${key}`,
+            label,
+            value: !!hudModules[key],
+            onChange: (value) => onHudModuleChange(key, value),
+          }),
+        );
+      }
+      controlsEl.appendChild(moduleGroup);
+    }
 
     // ── 歌曲模式 ──
     controlsEl.appendChild(sectionTitle("歌曲模式"));

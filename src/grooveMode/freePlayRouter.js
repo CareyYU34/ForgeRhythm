@@ -170,8 +170,10 @@ export const SPECIAL_BPM_MAX = 150;
  * @param {Function} deps.playZone      原本的 audioEngine.playZone（位置對應用）
  * @param {Function} deps.getFreeStyle  取得當下打法："groove"｜"mapping"
  * @param {Function} [deps.onGrooveHit] 打擊紀錄（見檔頭）：(hit, confirmed, nowMs)
+ * @param {Function} [deps.onGrooveStep] 畫面模塊（grooveHud.js）：每一擊發完聲後收到這一擊的內容、
+ *   手速與這一段剩下的譜（engine.getSegmentPlan）。只讀，不影響發聲與換段。
  */
-export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHit }) {
+export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHit, onGrooveStep }) {
   const engine = createGrooveEngine();
   const tracker = createTempoTracker();
   const hatOpener = createHatOpener();
@@ -416,7 +418,7 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHi
       const { intervalMs, change } = tracker.hit(nowMs);
       if (change) logStateChange(change);
       checkSpecialReady(nowMs);
-      const grooveId = engine.getPosition().grooveId; // 這一擊所屬的 groove（engine.hit 可能換段）
+      const { grooveId, density: hitDensity } = engine.getPosition(); // 這一擊所屬的 groove（engine.hit 可能換段）
       const step = engine.hit(pickNext);
       hitNo++;
       logTempo(intervalMs, step, grooveId);
@@ -439,6 +441,18 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHi
         tracker.getTempoState().state !== "measuring",
         nowMs,
       );
+      onGrooveStep?.({
+        nowMs,
+        reset: resetSinceLastHit,
+        segStart: step.segStart,
+        notes,
+        autos,
+        beats: step.beats,
+        inFill: step.inFill,
+        rate: tracker.getHitRate().rate,
+        hitDensity, // 這一擊所屬 groove 的密度（軌道間距用）
+        plan: engine.getSegmentPlan(),
+      });
       resetSinceLastHit = false;
     },
 

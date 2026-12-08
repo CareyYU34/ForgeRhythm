@@ -50,6 +50,8 @@ import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
 import { createHitReporter, resolveTarget } from "./grooveMode/hitReporter.js";
 import { readJsonl, countLines, clearLines } from "./grooveMode/browserStore.js";
 import { createSnapshotter } from "./grooveMode/snapshot.js";
+import { createGrooveHud } from "./grooveMode/grooveHud.js";
+import { createSkeletonCenter } from "./skeletonCenter.js";
 
 const video = document.getElementById("webcam");
 const canvas = document.getElementById("output");
@@ -79,6 +81,30 @@ function updateTempoBadge() {
   if (tempoState === null || tempoBadgeEl.dataset.state === tempoState) return;
   tempoBadgeEl.dataset.state = tempoState;
   tempoBadgeEl.textContent = `節奏：${TEMPO_BADGE_TEXT[tempoState]}`;
+}
+
+const cameraOffNoticeEl = document.getElementById("cameraOffNotice");
+const cameraOffTitleEl = document.getElementById("cameraOffTitle");
+const cameraOffHintEl = document.getElementById("cameraOffHint");
+const CAMERA_NOTICE_TEXT = {
+  off: ["鏡頭已關閉", "按上方「開啟鏡頭」開始"],
+  starting: ["鏡頭啟動中…", "一直沒有畫面的話，請確認瀏覽器允許使用鏡頭"],
+};
+
+/**
+ * 鏡頭狀態提醒：按鈕上的燈（綠 = 開著、黃 = 啟動中、紅閃 = 關閉）＋鏡頭沒開時畫面中央的提示。
+ * 看實際的鏡頭串流（track 是否 live），不是只看按鈕按了什麼 —— 權限被拒、鏡頭被拔掉也會顯示。
+ * 每幀由 hudLoop 呼叫，狀態沒變就不碰 DOM。
+ */
+function updateCameraIndicator() {
+  const live = state.stream?.getVideoTracks?.().some((t) => t.readyState === "live");
+  const cam = live ? "on" : state.running ? "starting" : "off";
+  if (button.dataset.cam === cam) return;
+  button.dataset.cam = cam;
+  cameraOffNoticeEl.classList.toggle("is-hidden", cam === "on");
+  if (cam === "on") return;
+  cameraOffNoticeEl.dataset.state = cam;
+  [cameraOffTitleEl.textContent, cameraOffHintEl.textContent] = CAMERA_NOTICE_TEXT[cam];
 }
 
 const settingsToggle = document.getElementById("settingsToggle");
@@ -304,10 +330,79 @@ const getPlayingSession = () =>
 // 截圖：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑（報表上按按鈕才顯示）。
 // ⚠ snapshotter、playerTracker 在下面才建立；這裡只傳 getter，第一擊時才會呼叫。
 let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新）
+let lastPoseMs = -Infinity; // lastPoseLandmarks 的時間（畫面模塊判斷玩家是否還在）
 const hitReporter = createHitReporter({
   snapshot: (opts) => snapshotter.capture(opts),
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
+
+/** 畫面模塊的鼓組跟著玩家：玩家消失這麼久就不畫鼓組（ms） */
+const HUD_BODY_STALE_MS = 400;
+
+/**
+ * 玩家的肩、髖 → 畫面模塊 canvas 的 CSS px。
+ * ⚠ 骨架 canvas 有 CSS scaleX(-1) 鏡像、畫面模塊 canvas 沒有，所以 x 要翻過來。
+ * 肩看不到 → null（不畫鼓組）；髖看不到 → 只用肩寬估大小。
+ */
+function getScreenBody() {
+  if (!lastPoseLandmarks || performance.now() - lastPoseMs > HUD_BODY_STALE_MS) return null;
+  const r = canvas.getBoundingClientRect();
+  if (!canvas.width || !canvas.height || !r.width) return null;
+  const rect = getRect(), sx = r.width / canvas.width, sy = r.height / canvas.height;
+  const vis = state.visibilityThreshold ?? 0.5;
+  const pt = (i) => {
+    const l = lastPoseLandmarks[i];
+    if (!l || (l.visibility ?? 1) < vis) return null;
+    return { x: (canvas.width - (rect.x + l.x * rect.width)) * sx, y: (rect.y + l.y * rect.height) * sy };
+  };
+  const ls = pt(11), rs = pt(12);
+  if (!ls || !rs) return null;
+  return {
+    ls, rs, lh: pt(23), rh: pt(24),
+    // 置中用：頭（鼻、兩耳）與下半身（膝、腳踝）
+    head: [0, 7, 8].map(pt).filter(Boolean),
+    lower: [25, 26, 27, 28].map(pt).filter(Boolean),
+  };
+}
+
+/**
+ * 黑底置中的基準點（見 skeletonCenter.js）：
+ *   x = 軀幹中線（肩、髖中點的平均；髖看不到只用肩）
+ *   y = 看得到的身體上下範圍的中點：頭頂（頭的最高點再往上約 0.35 肩寬）→ 最低的肩／髖／膝／腳踝
+ */
+function getBodyCenter() {
+  const b = getScreenBody();
+  if (!b) return null;
+  const shoulderX = (b.ls.x + b.rs.x) / 2;
+  const x = b.lh && b.rh ? (shoulderX + (b.lh.x + b.rh.x) / 2) / 2 : shoulderX;
+  const shoulderW = Math.hypot(b.ls.x - b.rs.x, b.ls.y - b.rs.y);
+  const ys = [b.ls, b.rs, b.lh, b.rh, ...b.lower].filter(Boolean).map((p) => p.y);
+  const headTop = b.head.length ? Math.min(...b.head.map((p) => p.y)) - shoulderW * 0.35 : Math.min(...ys) - shoulderW * 0.9;
+  return { x, y: (headTop + Math.max(...ys)) / 2 };
+}
+
+// 黑底模式時骨架置中；鏡頭畫面打開時回到人像上（見 skeletonCenter.js）
+const skeletonCenter = createSkeletonCenter({
+  canvas,
+  getBodyCenter,
+  isCentered: () => !state.showCameraFeed && !playerPicking,
+});
+
+/** 畫面模塊的鼓組跟著骨架畫：加上置中的位移 */
+function getHudBody() {
+  const b = getScreenBody();
+  if (!b) return null;
+  const { x: dx, y: dy } = skeletonCenter.getOffset();
+  const move = (p) => p && { x: p.x + dx, y: p.y + dy };
+  return { ls: move(b.ls), rs: move(b.rs), lh: move(b.lh), rh: move(b.rh) };
+}
+
+// 節奏循環的畫面模塊（鼓組／挑戰軌道／能量條），設定面板可即時開關
+const grooveHud = createGrooveHud({
+  canvas: document.getElementById("grooveHud"),
+  shakeEl: frameEl,
+  getBody: getHudBody,
+});
 
 // 自由模式分流：位置對應（原 zoneSound 查表）或節奏循環。
 const freePlayRouter = createFreePlayRouter({
@@ -315,6 +410,7 @@ const freePlayRouter = createFreePlayRouter({
   playZone,
   getFreeStyle: () => state.freeStyle,
   onGrooveHit: (hit, confirmed, nowMs) => hitReporter.recordHit(hit, confirmed, nowMs),
+  onGrooveStep: (step) => grooveHud.onStep(step),
 });
 
 const hitRouter = createHitRouter({
@@ -396,6 +492,7 @@ const predictWebcam = createPredictWebcam({
   // 每幀 pose callback 裡會呼叫這個，把 landmarks 餵給校準引擎與監控引擎
   onFrame: (poseLandmarks, nowMs) => {
     lastPoseLandmarks = poseLandmarks;
+    lastPoseMs = performance.now();
     calibration.feedFrame(poseLandmarks, nowMs);
 
     // ── 監控引擎每幀更新 ──
@@ -621,6 +718,11 @@ function hudLoop() {
   const playing = !!(session && session.isPlaying());
   syncPerfLog(session, playing);
   updateTempoBadge();
+  updateCameraIndicator();
+  // ⚠ 先置中再畫畫面模塊：鼓組要用這一幀的位移
+  skeletonCenter.frame(performance.now());
+  // 畫面模塊：只在自由模式「節奏循環」、沒有歌曲／分部 session、鏡頭開著時顯示
+  grooveHud.frame(performance.now(), !session && state.freeStyle === "groove" && !!state.stream);
   if (!playing) return;
 
   const transport = getActiveTransport();
@@ -760,6 +862,11 @@ async function bootstrap() {
       state.kneeTriggerEnabled = value;
       logSettingChange("kneeTriggerEnabled", value);
     },
+    hudModules: grooveHud.getModules(),
+    onHudModuleChange: (key, value) => {
+      grooveHud.setModule(key, value);
+      logSettingChange(`hudModule.${key}`, value);
+    },
     // 匯出 log 按鈕只在本地端出現（線上 perfLog.isLocal() 為 false）。
     showExportLog: perfLog.isLocal(),
     onExportLog: () => exportPoseLog(),
@@ -788,7 +895,13 @@ async function bootstrap() {
   button.textContent = "關閉鏡頭";
 
   // ── 啟動鏡頭（startCam 內部會啟動監控引擎）──
-  await startCam();
+  // ⚠ 失敗（權限被拒、沒有鏡頭）不能中斷 bootstrap：下面的 hudLoop 要照常啟動，
+  //   畫面才會顯示「鏡頭啟動中…請確認權限」的提醒，校準等按鈕也才綁得上。
+  try {
+    await startCam();
+  } catch (e) {
+    perfLog.log("error", "camera", `鏡頭啟動失敗：${e?.name ?? ""} ${e?.message ?? e}`);
+  }
 
   // ── HUD 迴圈 ──
   requestAnimationFrame(hudLoop);

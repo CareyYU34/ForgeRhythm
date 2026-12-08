@@ -40,6 +40,7 @@
  * 所以過門在進入 groove 時就先挑好（plannedFill），peek 才看得到。
  * 換段後的 groove 由 pickNext 依當下速度決定，事先不知道 —— 但第一擊一定有 crash（規則 6），
  * peek 只回傳到那一擊為止（只有 crash，回傳長度可能少於要求）。
+ * getSegmentPlan 同一個走法，回傳這一段剩下每一擊的內容與拍位置（畫面的挑戰軌道用，grooveHud.js）。
  *
  * ═══ 刻意不知道時間 ═══
  *
@@ -323,6 +324,8 @@ export function createGrooveEngine() {
   let segStartNext;
   /** 這個 groove 循環完要進的過門與實際要走的格子（進入 groove 時先挑好，peek 用） */
   let plannedFill, plannedFillSteps;
+  /** 下一擊在這一段裡的拍位置（段的第一擊 = 0；getSegmentPlan 用） */
+  let segPos = 0;
 
   /**
    * 進入某個 groove：輪數歸零並挑之後的過門、過門之前要循環幾輪。
@@ -332,6 +335,7 @@ export function createGrooveEngine() {
     grooveId = id;
     grooveLast[id] = grooveSeq++;
     loopCount = 0;
+    segPos = 0;
     plannedFill = pickFill(GROOVES[id].fill);
     const roundBeats = sumBeats(grooveSteps[id]);
     const { steps = [], leadingRestBeats = 0 } = fillSteps[plannedFill] ?? {};
@@ -413,6 +417,8 @@ export function createGrooveEngine() {
       beats += steps[step].beats;
       step++;
     }
+    // ⚠ 在 enterNext 之前：換段時 enterGroove 會把它歸零
+    segPos += beats;
 
     if (step >= steps.length) {
       step = 0;
@@ -458,10 +464,58 @@ export function createGrooveEngine() {
     return out.map((notes) => notes.map((n) => n.midi));
   }
 
-  /** 目前位置（除錯用）與目前 groove 的密度（過門中 = 它所屬的 groove；上一層換算 BPM 用） */
-  function getPosition() {
-    return { grooveId, fillId, step, loopCount, loopTarget, density: density[grooveId] };
+  /**
+   * 這一段剩下的每一擊（不改變狀態）—— 畫面的挑戰軌道要提前畫出「過門＋落點」（grooveHud.js）。
+   * 與 peek 同樣的走法，但回傳結構化的內容與拍位置：
+   *
+   *   fresh    這一段還沒打第一擊（剛換段或 reset）
+   *   pos      下一擊在段內的拍位置（段的第一擊 = 0）
+   *   hits     [{ pos, notes, beats, inFill, autos: [{ offsetBeats, notes }] }]，自動音併在前一擊（同 hit()）
+   *   landing  { pos, crash }：這段結束後下一段第一擊的位置；crash = 它會加 crash（規則 6）。
+   *            下一段的 groove 由 pickNext 在換段那一擊才決定，內容事先不知道。
+   *
+   * ⚠ 只給拍數，不知道時間（同檔頭「刻意不知道時間」）。
+   */
+  function getSegmentPlan() {
+    const hits = [];
+    let f = fillId, s = step, lc = loopCount, crash = crashNext, pos = segPos, lastNotes;
+    for (;;) {
+      const steps = f ? plannedFillSteps : grooveSteps[grooveId];
+      const st = steps[s];
+      if (!st.auto) {
+        hits.push({
+          pos,
+          notes: crash ? withCrash(st.notes) : st.notes,
+          beats: st.beats,
+          inFill: !!f && !st.fromGroove,
+          autos: [],
+        });
+        crash = false;
+      } else if (hits.length) {
+        const h = hits[hits.length - 1];
+        h.autos.push({ offsetBeats: h.beats, notes: st.notes });
+        h.beats += st.beats;
+      }
+      pos += st.beats;
+      if (++s < steps.length) continue;
+      s = 0;
+      if (!f) {
+        if (++lc < loopTarget) continue;
+        if (plannedFill) {
+          f = plannedFill;
+          continue;
+        }
+      }
+      lastNotes = steps[steps.length - 1].notes;
+      break;
+    }
+    return { fresh: segStartNext, pos: segPos, hits, landing: { pos, crash: !hasCrash(lastNotes) } };
   }
 
-  return { hit, peek, reset, getPosition };
+  /** 目前位置（除錯用）與目前 groove 的密度（過門中 = 它所屬的 groove；上一層換算 BPM 用） */
+  function getPosition() {
+    return { grooveId, fillId, step, loopCount, loopTarget, segPos, density: density[grooveId] };
+  }
+
+  return { hit, peek, reset, getPosition, getSegmentPlan };
 }

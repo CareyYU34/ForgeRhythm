@@ -1,0 +1,995 @@
+/**
+ * grooveMode/grooveHud.js
+ *
+ * 職責：節奏循環的「畫面模塊」—— 疊在鏡頭畫面上的一張 canvas（#grooveHud，在影片之上、
+ * 骨架 canvas 之下，所以骨架永遠畫在最上面）。三個模塊各自可在設定面板即時開關：
+ *
+ *   ① kit     鼓組：骨架兩側隨機擺幾件鈸／鼓（只是氣氛，不是一個聲音一個鼓件）。
+ *             鈸類的音 → 隨機一片鈸亮起、晃動；鼓類 → 隨機一顆鼓亮起；大鼓 → 腳下地面一圈光波。
+ *             每次閒置歸零後重新隨機一組（左右對稱，大小些微變化）。
+ *   ② track   挑戰軌道：過門（畫面上叫「挑戰」）前一小節從底部出現，畫「過門所在那一小節
+ *             （過門從小節頭開始 → 前一小節）＋過門＋下一小節第一擊（落點）」，落點打完就收起來。
+ *             中央是打擊線，光柱往左移，碰到打擊線就是該打的時候；間距跟著手速（拍數 × 每拍幾毫秒）。
+ *             附帶：軌道上方倒數「挑戰 N」、跟上時跳字（只誇不罵）、打完一段「挑戰完成！」。
+ *   ③ energy  能量條：畫面右側。打擊集能量（只加不扣），集滿「能量爆發」BURST_MS：
+ *             背景金色光暈、鼓組變金色、能量條變倒數計時。
+ *
+ * 關掉某個模塊 = 那個模塊的畫面與效果完全取消（已經在畫面上的也立刻清掉）：
+ *   軌道關掉 → 打擊線上的粒子／光圈／震動、倒數、跳字、挑戰的能量加成都不出（能量照一般打擊算）；
+ *   能量關掉 → 不累積、不爆發，進行中的爆發立刻收掉；鼓組關掉 → 鼓組動畫不排隊。
+ *
+ * ═══ 與 App 其他部分的關係（有衝突時以 App 為準）═══
+ *
+ *   · 只讀：每一擊由 freePlayRouter 的 onGrooveStep 告訴我們「這一擊發了什麼音、這一段剩下的譜」
+ *     （grooveEngine.getSegmentPlan）。發聲、換段、選 groove 完全不受影響；不發任何聲音。
+ *   · 骨架、打擊特效（hitEffects.js）、速度狀態標籤都是 App 原本的，這裡不畫、不改顏色。
+ *   · 落點：下一段的 groove 要到換段那一擊才由 pickNext 決定，事先只知道它有沒有 crash（規則 6），
+ *     沒 crash 時先畫成大鼓（每個 groove 第一擊幾乎都有大鼓），換段那一擊之後換成實際的音。
+ *   · 軌道速度用自己量的「每拍幾毫秒」（groove 中的間隔 ÷ 拍數，取最近 TEMPO_SAMPLES 個中位數）。
+ *     ⚠ 不用 tempoTracker 的手速：它不看譜，過門的 16 分會把手速拉高，軌道在過門中會跑錯。
+ *   · 只在自由模式「節奏循環」、沒有歌曲／分部 session、鏡頭開著時顯示（main.js hudLoop 傳 active）。
+ *
+ * 每幀由 main.js 的 hudLoop 呼叫 frame()（不在 poseLoop 裡畫，兩條 rAF 迴圈分開）。
+ */
+
+import { MIDI_TO_SOUND_ID } from "../audioEngine.js";
+import { GROOVE_RESET_MS } from "./freePlayRouter.js";
+import { PALETTE } from "../poseEngine/palette.js";
+import { perfLog } from "../poseEngine/perfLog.js";
+
+/** 畫面上對過門的稱呼 */
+const TERM = "挑戰";
+/** 軌道提早幾拍出現（過門所在小節開始前） */
+const WARN_BEATS = 4;
+const BAR_BEATS = 4;
+/** 跟上的判定：實際間隔 ÷ 預期間隔 在 1 ± 這個值 */
+const TOLERANCE = 0.2;
+/** 每拍幾毫秒：取最近幾個 groove 間隔的中位數；少於 TEMPO_MIN 個不畫軌道 */
+const TEMPO_SAMPLES = 8;
+const TEMPO_MIN = 3;
+/** 一個典型打擊間隔在軌道上的寬度（軌道寬的比例） */
+const GAP_RATIO = 0.09;
+/** 能量（只加不扣）：groove 跟上、挑戰中跟上、挑戰中沒跟上、打完一段挑戰 */
+const ENERGY = { groove: 1.5, challenge: 6, challengeMiss: 1, clear: 8 };
+const BURST_MS = 12000;
+const HISTORY_MAX = 64;
+/** 骨架位置的平滑（每幀往目標移動的比例） */
+const BODY_EMA = 0.3;
+
+const FONT = '"Segoe UI","Microsoft JhengHei",system-ui,sans-serif';
+const GOLD = PALETTE.crash;
+const GOLD_HEX = "#ffd257";
+const OK_HEX = "#3ddc97";
+const KIT_LINE = [150, 168, 196];
+
+// 鼓色：沿用歌曲模式（大鼓銅、小鼓青、Hi-Hat 霜藍），其餘鼓補上同一系的色
+const DRUM_COLOR = {
+  kick: "#c99a4d",
+  snare: "#63ab8e",
+  cross_stick: "#8fb5a6",
+  hihat: "#7ea9c9",
+  hihat_open: "#9cc2de",
+  pedal: "#7ea9c9",
+  ride: "#8f9fd0",
+  ride_bell: "#b3bde6",
+  crash: GOLD_HEX,
+  splash: "#ffe08a",
+  tom1: "#d98a6a",
+  tom2: "#c0705a",
+  floor: "#a85c48",
+};
+/** 一擊有多個音時用哪個音的顏色 */
+const PRIORITY = ["crash", "splash", "snare", "tom1", "tom2", "floor", "cross_stick", "kick", "ride_bell", "ride", "hihat_open", "hihat", "pedal"];
+const CYM_NOTES = new Set(["hihat", "hihat_open", "ride", "ride_bell", "crash", "splash"]);
+const DRUM_NOTES = new Set(["snare", "cross_stick", "tom1", "tom2", "floor"]);
+const PRAISE = ["好！", "讚！", "漂亮！"];
+
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const rand = (a, b) => a + Math.random() * (b - a);
+const shuffle = (a) => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const easeOutBack = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
+const median = (a) => {
+  const s = [...a].sort((x, y) => x - y);
+  return s[Math.floor(s.length / 2)];
+};
+const mainOf = (notes) => PRIORITY.find((p) => notes.some((n) => n.name === p)) ?? notes[0]?.name;
+const colOf = (notes) => DRUM_COLOR[mainOf(notes)] ?? "#ccc";
+/** 引擎的音（MIDI）→ 音名；不認得的丟掉 */
+const toNames = (notes) =>
+  notes.map((n) => ({ name: MIDI_TO_SOUND_ID[n.midi], ghost: !!n.ghost, flam: !!n.flam })).filter((n) => n.name);
+
+/**
+ * @param {Object}   deps
+ * @param {HTMLCanvasElement} deps.canvas  疊在鏡頭畫面上、不鏡像的 canvas
+ * @param {HTMLElement} [deps.shakeEl]     震動時位移的元素（camera-frame）
+ * @param {Function} deps.getBody          () → { ls, rs, lh, rh }（畫面 CSS px，hip 可為 null）或 null
+ */
+export function createGrooveHud({ canvas, shakeEl, getBody }) {
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0;
+  new ResizeObserver(() => {
+    const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    W = r.width;
+    H = r.height;
+    canvas.width = Math.round(W * d);
+    canvas.height = Math.round(H * d);
+  }).observe(canvas);
+
+  const modules = { kit: true, track: true, energy: true };
+
+  // ═══ 譜的時間軸：打過的（hist）＋這一段剩下的（引擎的 plan）＋落點 ═══
+  // pos 是從閒置歸零後第一擊起算的拍位置；seg = 第幾段（每段最多一個過門，過門用 seg 當 id）
+  let hist = [], seq = [], cur = 0;
+  let runningPos = 0, segBase = 0, segIdx = 0;
+  let lastHitMs = -Infinity, hitRate = null;
+  /** 每拍幾毫秒（自己量，見檔頭）與量到的樣本 */
+  let mpb = null, samples = [];
+  /** 軌道上每拍幾 px 的密度（這一擊所屬 groove 每拍幾擊） */
+  let gapDensity = 1;
+  let marks = [], fillTally = null, streak = 0;
+  const wins = new Map();
+
+  // ═══ 遊戲感 ═══
+  let trackAlpha = 0, lastWin = null, introId = null, introT = -1e9, lineFlash = -1e9;
+  let shakeUntil = 0, shakeAmp = 0, shakeOn = false;
+  const parts = [], rings = [], pops = [];
+  let countText = "", countT = -1e9;
+
+  // ═══ 能量 ═══
+  let energy = 0, energyShown = 0, burstT = -1e9, gainT = -1e9, burstFlash = -1e9, goldK = 0;
+  const bursting = (now) => modules.energy && now - burstT < BURST_MS;
+
+  // ═══ 鼓組 ═══
+  let kit = [], kickHit = null, kitQueue = [], body = null;
+
+  /** 左右對稱擺：先挑要用的位置（右側座標，單位 = 骨架高 S），兩邊各放一件 */
+  function buildKit() {
+    const cymSlots = shuffle([{ x: 0.46, y: 0.12 }, { x: 0.58, y: 0.34 }]).slice(0, Math.random() < 0.5 ? 1 : 2);
+    const drumSlots = shuffle([{ x: 0.45, y: 0.6 }, { x: 0.52, y: 0.86 }]).slice(0, Math.random() < 0.5 ? 1 : 2);
+    const cr = rand(0.08, 0.1), dr = rand(0.065, 0.08), tilt = rand(0.04, 0.12);
+    kit = [];
+    for (const sgn of [-1, 1]) {
+      for (const p of cymSlots) kit.push({ type: "cym", x: sgn * p.x, y: p.y, r: cr * rand(0.92, 1.08), tilt: -sgn * tilt, hit: null });
+      for (const p of drumSlots) kit.push({ type: "drum", x: sgn * p.x, y: p.y, r: dr * rand(0.92, 1.08), hit: null });
+    }
+    kickHit = null;
+  }
+  buildKit();
+
+  function kitStrike(notes, at, v = 1) {
+    if (!modules.kit) return;
+    for (const n of notes) {
+      const kind = n.name === "kick" ? "kick" : CYM_NOTES.has(n.name) ? "cym" : DRUM_NOTES.has(n.name) ? "drum" : null;
+      if (kind) kitQueue.push({ kind, at, v: n.ghost ? 0.4 * v : v });
+    }
+  }
+  function fireKit(q) {
+    if (q.kind === "kick") {
+      kickHit = { t: q.at, v: q.v };
+      return;
+    }
+    // 隨機挑一件；同一時間打到多個音時盡量挑不同件
+    const pool = kit.filter((d) => d.type === q.kind);
+    const fresh = pool.filter((d) => !d.hit || q.at - d.hit.t > 30);
+    const list = fresh.length ? fresh : pool;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    if (pick) pick.hit = { t: q.at, v: q.v };
+  }
+
+  // ═══ 時間軸 ═══
+
+  function clearTimeline() {
+    hist = [];
+    seq = [];
+    cur = 0;
+    runningPos = 0;
+    segBase = 0;
+    lastHitMs = -Infinity;
+    samples = [];
+    mpb = null;
+    marks = [];
+    fillTally = null;
+    streak = 0;
+    wins.clear();
+    lastWin = null;
+    trackAlpha = 0;
+    introId = null;
+  }
+
+  /** 打過的＋引擎給的這一段剩下的＋落點，接成一條 */
+  function rebuild(plan) {
+    const fresh = plan.fresh;
+    const base = fresh ? runningPos : segBase;
+    const seg = fresh ? segIdx + 1 : segIdx;
+    const future = plan.hits.map((h) => ({
+      pos: base + h.pos,
+      seg,
+      segBase: base,
+      notes: toNames(h.notes),
+      beats: h.beats,
+      inFill: h.inFill,
+      autos: h.autos.map((a) => ({ off: a.offsetBeats, notes: toNames(a.notes) })),
+    }));
+    const landPos = base + plan.landing.pos;
+    future.push({
+      placeholder: true,
+      pos: landPos,
+      seg: seg + 1,
+      segBase: landPos,
+      notes: [{ name: plan.landing.crash ? "crash" : "kick", ghost: false, flam: false }],
+      beats: 1,
+      inFill: false,
+      autos: [],
+    });
+    seq = hist.concat(future);
+    cur = hist.length;
+    wins.clear();
+  }
+
+  /** 軌道範圍：過門所在那一小節（過門從小節頭開始 → 前一小節）＋過門＋下一段第一擊（落點） */
+  function windowFor(id) {
+    if (wins.has(id)) return wins.get(id);
+    const fillFrom = seq.findIndex((h) => h.inFill && h.seg === id);
+    let fillTo = fillFrom;
+    while (seq[fillTo + 1]?.inFill && seq[fillTo + 1].seg === id) fillTo++;
+    let w = null;
+    if (fillFrom >= 0 && seq[fillTo + 1]) {
+      const fp = seq[fillFrom].pos, b0 = seq[fillFrom].segBase;
+      const bar = b0 + Math.floor((fp - b0) / BAR_BEATS + 1e-6) * BAR_BEATS;
+      const startPos = Math.abs(fp - bar) < 1e-6 ? bar - BAR_BEATS : bar;
+      let from = fillFrom;
+      while (from > 0 && seq[from - 1].pos >= startPos - 1e-6) from--;
+      w = { id, from, fillFrom, fillTo, landing: fillTo + 1, startPos, fillPos: fp };
+    }
+    wins.set(id, w);
+    return w;
+  }
+
+  const tNext = (now) => Math.max(now, lastHitMs + seq[cur - 1].beats * mpb);
+  const posNow = (now) => seq[cur].pos - (tNext(now) - now) / mpb;
+
+  /** 目前要畫的軌道（剛打完的過門或下一個過門），沒有 → null */
+  function activeWin(now) {
+    if (!mpb || cur === 0 || !seq[cur] || now - lastHitMs > GROOVE_RESET_MS) return null;
+    const pn = posNow(now);
+    let prevId = null, nextId = null;
+    for (let i = cur - 1; i >= 0; i--) {
+      if (seq[i].inFill) {
+        prevId = seq[i].seg;
+        break;
+      }
+    }
+    for (let i = cur; i < seq.length; i++) {
+      if (seq[i].inFill) {
+        nextId = seq[i].seg;
+        break;
+      }
+    }
+    for (const id of [prevId, nextId]) {
+      if (id === null) continue;
+      const w = windowFor(id);
+      if (w && cur <= w.landing && w.startPos - pn <= WARN_BEATS + 1e-6) return w;
+    }
+    return null;
+  }
+
+  // ═══ 每一擊（freePlayRouter.onGrooveStep）═══
+
+  function onStep(ev) {
+    const now = ev.nowMs;
+    if (ev.reset) {
+      clearTimeline();
+      buildKit();
+    }
+    if (ev.segStart) {
+      segIdx++;
+      segBase = runningPos;
+    }
+    // 這一擊在軌道範圍內嗎（用上一擊時排好的時間軸：seq[cur] 就是這一擊）
+    const w = activeWin(now), idx = cur;
+    const inWin = !!w && idx >= w.from && idx <= w.landing;
+
+    // 判定上一個間隔（只用來誇獎與集能量，不顯示早晚）
+    const prev = hist[hist.length - 1];
+    const act = now - lastHitMs;
+    let j = null;
+    if (prev && mpb) {
+      const exp = prev.beats * mpb;
+      if (act <= Math.max(2000, exp * 3)) {
+        const r = act / exp;
+        j = { kind: Math.abs(r - 1) <= TOLERANCE ? "ok" : r < 1 ? "early" : "late", inFill: prev.inFill, seg: prev.seg };
+      }
+    }
+    // 速度：只量 groove 的間隔（過門的 16 分不拿來量）
+    if (prev && !prev.inFill && act <= GROOVE_RESET_MS) {
+      samples.push(act / prev.beats);
+      if (samples.length > TEMPO_SAMPLES) samples.shift();
+    }
+    mpb = samples.length >= TEMPO_MIN ? median(samples) : null;
+
+    const entry = {
+      pos: runningPos,
+      seg: segIdx,
+      segBase,
+      notes: toNames(ev.notes),
+      beats: ev.beats,
+      inFill: ev.inFill,
+      autos: ev.autos.map((a) => ({ off: a.offsetBeats, notes: toNames(a.notes) })),
+    };
+    hist.push(entry);
+    if (hist.length > HISTORY_MAX) hist.shift();
+    runningPos += ev.beats;
+    if (j) {
+      marks.push({ time: now, kind: j.kind, pos: entry.pos });
+      if (marks.length > 40) marks.shift();
+    }
+    lastHitMs = now;
+    hitRate = ev.rate;
+    gapDensity = ev.hitDensity || 1;
+    rebuild(ev.plan);
+
+    // 鼓組：這一擊的音＋自動音（照 freePlayRouter 的排法：拍數比例 ÷ 手速）
+    kitStrike(entry.notes, now);
+    if (hitRate) {
+      for (const a of ev.autos) kitStrike(toNames(a.notes), now + (a.offsetBeats / ev.beats / hitRate) * 1000);
+    }
+
+    if (j && j.inFill) {
+      if (!fillTally || fillTally.seg !== j.seg) fillTally = { seg: j.seg, ok: 0 };
+      if (j.kind === "ok") fillTally.ok++;
+    }
+    const isBurst = bursting(now);
+    if (isBurst) burstFlash = now;
+    // 軌道關掉時玩家看不到挑戰，能量照一般打擊算
+    const chal = modules.track && j && (j.inFill || inWin);
+    if (j && !isBurst) {
+      addEnergy(now, chal ? (j.kind === "ok" ? ENERGY.challenge : ENERGY.challengeMiss) : j.kind === "ok" ? ENERGY.groove : 0);
+    }
+    if (inWin && modules.track) hitFx(entry, !j || j.kind === "ok", idx === w.landing);
+    if (j) praise(j, inWin);
+    if (j && j.inFill && !entry.inFill) summary(j.seg);
+  }
+
+  // ═══ 回饋（只誇不罵：跟上了才跳字，沒跟上什麼都不說）═══
+
+  function praise(j, inWin) {
+    if (j.kind !== "ok") {
+      streak = 0;
+      return;
+    }
+    streak++;
+    if (!inWin || !modules.track) return;
+    const T = trackBox();
+    pops.length = 0;
+    pops.push({
+      text: streak >= 3 ? `連續 ${streak} 下！` : PRAISE[Math.floor(Math.random() * PRAISE.length)],
+      x: T.x + T.w - 110,
+      y: T.y0 - 26,
+      t: performance.now(),
+      dur: 700,
+      size: Math.max(22, Math.min(30, W * 0.03)),
+      color: OK_HEX,
+    });
+  }
+
+  /** 打完一段挑戰（過門最後一擊之後的那一擊）：獎勵＋大字 */
+  function summary(seg) {
+    if (!fillTally || fillTally.seg !== seg) return;
+    // 軌道關掉：挑戰對玩家不存在，不給完成獎勵、不跳字
+    if (!modules.track) return;
+    addEnergy(performance.now(), ENERGY.clear);
+    const T = trackBox();
+    const sub = [fillTally.ok ? `跟上 ${fillTally.ok} 下` : "", modules.energy ? `能量 +${ENERGY.clear}` : ""].filter(Boolean).join("・");
+    pops.length = 0;
+    pops.push({
+      text: `${TERM}完成！`,
+      sub,
+      x: T.lineX,
+      y: T.y0 + T.h * 0.5,
+      t: performance.now(),
+      dur: 1400,
+      size: Math.max(28, Math.min(46, W * 0.044)),
+      color: GOLD_HEX,
+    });
+  }
+
+  function addEnergy(now, x) {
+    if (!modules.energy || x <= 0 || bursting(now)) return;
+    energy = Math.min(100, energy + x);
+    gainT = now;
+    if (energy >= 100) {
+      burstT = now;
+      shake(500, 16);
+      rings.push({ x: W / 2, y: H * 0.42, r0: 20, r1: Math.max(W, H) * 0.8, w: 18, col: GOLD_HEX, t: now, dur: 900 });
+    }
+  }
+
+  function shake(ms, amp) {
+    shakeUntil = performance.now() + ms;
+    shakeAmp = amp;
+  }
+
+  // ═══ 畫面 ═══
+
+  /** 底部軌道（同歌曲模式 .song-block：寬 min(92%,1040px)、離底 4%） */
+  function trackBox() {
+    const w = Math.min(W * 0.92, 1040), h = Math.min(132, H * 0.26), x = (W - w) / 2, y0 = H - H * 0.04 - h;
+    return { x, w, h, y0, y: y0 + h / 2, lineX: x + w / 2 };
+  }
+
+  function rrect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, Math.max(0, r));
+    else ctx.rect(x, y, w, h);
+  }
+
+  function burst(x, y, col, n, speed, size, up = false) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.8);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, life: 1, decay: 1.4 + Math.random(), col, size: size * (0.6 + Math.random() * 0.7), up });
+    }
+  }
+
+  /** 打到軌道上的音符：在打擊線上炸開（跟上 = 大、彩色；沒跟上 = 小小一團，不扣分感） */
+  function hitFx(h, ok, land) {
+    const T = trackBox(), col = colOf(h.notes), big = land || h.notes.some((n) => n.name === "crash");
+    const now = performance.now();
+    lineFlash = now;
+    burst(T.lineX, T.y, col, ok ? 22 : 8, ok ? 420 : 220, ok ? 5 : 3.5);
+    if (ok) burst(T.lineX, T.y, "#ffffff", 6, 300, 3);
+    rings.push({ x: T.lineX, y: T.y, r0: 18, r1: ok ? 70 : 40, w: ok ? 6 : 3, col, t: now, dur: 380 });
+    if (big) {
+      burst(T.lineX, T.y, GOLD_HEX, 46, 620, 6);
+      rings.push({ x: T.lineX, y: T.y, r0: 30, r1: T.h * 0.75, w: 6, col: GOLD_HEX, t: now, dur: 650 });
+      shake(260, 9);
+    }
+  }
+
+  function drawParticles(now, dt) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i];
+      q.life -= q.decay * dt;
+      if (q.life <= 0) {
+        parts.splice(i, 1);
+        continue;
+      }
+      if (!q.up) q.vy += 900 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      ctx.fillStyle = q.col;
+      ctx.globalAlpha = q.life;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.size * q.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i], age = (now - r.t) / r.dur;
+      if (age >= 1) {
+        rings.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = 1 - age;
+      ctx.strokeStyle = r.col;
+      ctx.lineWidth = r.w * (1 - age);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * (1 - (1 - age) ** 3), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** 骨架位置（畫面 px）：中心 x、骨架頂端 y、骨架高 S（比例同示範：肩在 0.3S、髖在 0.62S、肩寬 0.26S） */
+  function updateBody() {
+    const b = getBody?.();
+    if (!b) {
+      body = null;
+      return;
+    }
+    const sx = (b.ls.x + b.rs.x) / 2, sy = (b.ls.y + b.rs.y) / 2;
+    let S = Math.hypot(b.ls.x - b.rs.x, b.ls.y - b.rs.y) / 0.26;
+    if (b.lh && b.rh) {
+      const hx = (b.lh.x + b.rh.x) / 2, hy = (b.lh.y + b.rh.y) / 2;
+      S = Math.max(S, Math.hypot(sx - hx, sy - hy) / 0.32);
+    }
+    const target = { cx: sx, top: sy - 0.3 * S, S };
+    body = body ? { cx: body.cx + (target.cx - body.cx) * BODY_EMA, top: body.top + (target.top - body.top) * BODY_EMA, S: body.S + (target.S - body.S) * BODY_EMA } : target;
+  }
+
+  function drawKit(now) {
+    for (let i = kitQueue.length - 1; i >= 0; i--) {
+      if (kitQueue[i].at <= now) {
+        fireKit(kitQueue[i]);
+        kitQueue.splice(i, 1);
+      }
+    }
+    if (!body || body.S < 20) return;
+    const { cx, top, S } = body;
+    const lw = Math.max(1.2, S * 0.0045);
+    ctx.save();
+    ctx.lineJoin = ctx.lineCap = "round";
+    // 大鼓：腳下地面一圈光波（腳在畫面外時貼著畫面下緣）
+    {
+      const x = cx, y = Math.min(top + 1.03 * S, H - S * 0.05);
+      const age = kickHit ? (now - kickHit.t) / 1000 : 9, fl = Math.max(0, 1 - age / 0.35) * (kickHit ? kickHit.v : 0);
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = rgba(KIT_LINE, 0.18);
+      ctx.beginPath();
+      ctx.ellipse(x, y, S * 0.3, S * 0.035, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (fl > 0) {
+        const k = 1 + 0.6 * (1 - fl);
+        ctx.shadowColor = rgba(GOLD, 1);
+        ctx.shadowBlur = 18;
+        ctx.strokeStyle = rgba(GOLD, 0.8 * fl);
+        ctx.lineWidth = lw * 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y, S * 0.3 * k, S * 0.035 * k, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+    }
+    for (const d of kit) {
+      const age = d.hit ? (now - d.hit.t) / 1000 : 9, fl = Math.max(0, 1 - age / 0.22) * (d.hit ? d.hit.v : 0);
+      const x = cx + d.x * S, y = top + d.y * S, r = d.r * S;
+      const hot = d.type === "cym" ? GOLD : [255, 255, 255];
+      const base = goldK > 0 ? KIT_LINE.map((v, i) => Math.round(v + (GOLD[i] - v) * goldK)) : KIT_LINE;
+      const c = base.map((v, i) => Math.round(v + (hot[i] - v) * fl));
+      ctx.lineWidth = lw * (1 + fl);
+      ctx.strokeStyle = rgba(c, 0.32 + 0.6 * fl);
+      ctx.shadowColor = rgba(c, 1);
+      ctx.shadowBlur = 20 * fl;
+      if (d.type === "cym") {
+        const wob = d.hit ? Math.sin(age * 26) * Math.exp(-age * 5) * 0.3 * d.hit.v : 0;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(d.tilt + wob);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r, r * 0.16, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (fl > 0) {
+          ctx.fillStyle = rgba(c, 0.25 * fl);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else {
+        const ry = r * 0.3, h = r * 0.7, b = 2.5 * fl;
+        ctx.beginPath();
+        ctx.ellipse(x, y - b, r, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (fl > 0) {
+          ctx.fillStyle = rgba(c, 0.25 * fl);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x - r, y);
+        ctx.lineTo(x - r, y + h);
+        ctx.ellipse(x, y + h, r, ry, 0, Math.PI, 0, true);
+        ctx.lineTo(x + r, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawTrack(now, w, alpha) {
+    const T0 = trackBox(), p = T0.w * GAP_RATIO * gapDensity, anchor = seq[cur].pos, tn = tNext(now);
+    // 進場：從下面彈上來＋一下白光
+    const it = Math.min(1, (now - introT) / 380), slide = (1 - easeOutBack(it)) * 70;
+    const T = { ...T0, y0: T0.y0 + slide, y: T0.y + slide };
+    const xOf = (pos) => T.lineX + ((tn - now) / mpb + (pos - anchor)) * p;
+    const last = seq[w.fillTo];
+    const pn = posNow(now), beatPulse = Math.max(0, 1 - (pn - Math.floor(pn + 1e-6)) / 0.4);
+    const small = Math.max(13, Math.min(16, H * 0.022));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // 外框：跟著拍子發光
+    rrect(T.x, T.y0, T.w, T.h, 10);
+    ctx.fillStyle = "rgba(0,0,0,.6)";
+    ctx.fill();
+    ctx.shadowColor = GOLD_HEX;
+    ctx.shadowBlur = 10 + 16 * beatPulse;
+    ctx.strokeStyle = `rgba(255,210,87,${0.35 + 0.45 * beatPulse})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    rrect(T.x, T.y0, T.w, T.h, 10);
+    ctx.clip();
+    // 過門那一段底色
+    const x0 = xOf(w.fillPos), x1 = xOf(last.pos + last.beats);
+    const lg = ctx.createLinearGradient(0, T.y0, 0, T.y0 + T.h);
+    lg.addColorStop(0, "rgba(255,210,87,.20)");
+    lg.addColorStop(1, "rgba(255,138,31,.08)");
+    ctx.fillStyle = lg;
+    ctx.fillRect(x0, T.y0, x1 - x0, T.h);
+    // 拍線（小節線粗一點；小節從段頭算）
+    const b0 = seq[w.fillFrom].segBase;
+    for (let q = Math.ceil(w.startPos - 1e-6); q <= Math.ceil(last.pos + last.beats - 1e-6); q++) {
+      const x = xOf(q);
+      if (x < T.x || x > T.x + T.w) continue;
+      const bar = Math.abs(((q - b0) % BAR_BEATS + BAR_BEATS) % BAR_BEATS) < 1e-6;
+      ctx.fillStyle = bar ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.1)";
+      ctx.fillRect(x - (bar ? 1 : 0.5), T.y0, bar ? 2 : 1, T.h);
+    }
+    ctx.font = `800 ${small}px ${FONT}`;
+    ctx.fillStyle = GOLD_HEX;
+    ctx.fillText(TERM, Math.max(x0 + 8, T.x + 8), T.y0 + small + 6);
+    // 已打的：跟上的留綠點，沒跟上的留淡白點
+    const fromPos = seq[w.from].pos, landPos = seq[w.landing].pos;
+    for (const m of marks) {
+      if (m.pos < fromPos - 1e-6 || m.pos > landPos + 1e-6) continue;
+      const x = T.lineX + ((m.time - now) / mpb) * p;
+      if (x < T.x - 20) continue;
+      ctx.fillStyle = m.kind === "ok" ? OK_HEX : "rgba(255,255,255,.3)";
+      ctx.beginPath();
+      ctx.arc(x, T.y, m.kind === "ok" ? 6 : 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 打擊線：每拍輕輕一跳，打下去閃一下；下一擊快到時染上它的顏色
+    const nx = cur >= w.from && cur <= w.landing ? xOf(seq[cur].pos) : Infinity;
+    const near = Math.max(0, 1 - Math.max(0, nx - T.lineX) / p);
+    const fl = Math.max(0, 1 - (now - lineFlash) / 180);
+    const lc = near > 0 ? colOf(seq[cur].notes) : "#e9e6dc";
+    ctx.shadowColor = lc;
+    ctx.shadowBlur = 12 + 20 * Math.max(near, fl);
+    ctx.fillStyle = fl > 0 ? "#ffffff" : lc;
+    const lw = 3 + 3 * beatPulse + 8 * fl;
+    ctx.fillRect(T.lineX - lw / 2, T.y0, lw, T.h);
+    ctx.shadowBlur = 0;
+    // 打擊點：不放字，用直立的光柱 —— 光柱和打擊線疊在一起的那一刻就是打的時候。
+    //   顏色 = 鼓；過門的光柱高、groove 的矮而淡；落點是貫穿整條軌道的最高光柱＋黃框。越接近越亮。
+    const laneH = T.h - 16;
+    for (let i = w.landing; i >= Math.max(cur, w.from); i--) {
+      const h = seq[i], x = xOf(h.pos);
+      if (x > T.x + T.w + 40) continue;
+      const land = i === w.landing, isNext = i === cur, col = colOf(h.notes), ghost = h.notes.every((n) => n.ghost);
+      const c = Math.max(0, Math.min(1, 1 - (x - T.lineX) / (1.5 * p)));
+      const pop = Math.min(1, Math.max(0, (now - introT - (i - w.from) * 40) / 220));
+      const e = easeOutBack(pop);
+      if (e <= 0) continue;
+      const hh = laneH * (land ? 1 : h.inFill ? (ghost ? 0.42 : 0.72) : 0.34) * e;
+      const bw = land ? 16 : h.inFill ? 12 : 7;
+      ctx.globalAlpha = alpha * (h.inFill || land ? 0.75 + 0.25 * c : 0.55);
+      if (!land) {
+        for (const a of h.autos) {
+          ctx.fillStyle = colOf(a.notes);
+          ctx.beginPath();
+          ctx.arc(xOf(h.pos + a.off), T.y, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.shadowColor = col;
+      ctx.shadowBlur = h.inFill || land ? 8 + 22 * c + (isNext ? 10 : 0) : 0;
+      ctx.fillStyle = col;
+      rrect(x - bw / 2, T.y - hh / 2, bw, hh, bw / 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // 光柱中心一條白芯：對準打擊線用
+      ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * c})`;
+      ctx.fillRect(x - 1, T.y - hh / 2 + bw / 2, 2, Math.max(0, hh - bw));
+      if (h.notes.some((n) => n.flam)) {
+        ctx.fillStyle = col;
+        rrect(x - bw - 7, T.y - hh * 0.25, 5, hh * 0.5, 2.5);
+        ctx.fill();
+      }
+      if (land) {
+        ctx.strokeStyle = GOLD_HEX;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = GOLD_HEX;
+        ctx.shadowBlur = 10 + 8 * beatPulse;
+        rrect(x - bw / 2 - 6, T.y - hh / 2 - 2, bw + 12, hh + 4, (bw + 12) / 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+    }
+    ctx.globalAlpha = alpha;
+    // 落下的打擊記號：下一擊的間隔裡從軌道上緣加速落下，碰到光柱 = 該打的時候；打晚了停在光柱上輕輕閃
+    if (cur >= w.from && cur <= w.landing && cur > 0) {
+      const iv = seq[cur - 1].beats * mpb, left = lastHitMs + iv - now;
+      const prog = Math.max(0, Math.min(1, 1 - left / iv)), drop = prog * prog;
+      const col = colOf(seq[cur].notes), nh = laneH * (cur === w.landing ? 1 : seq[cur].inFill ? 0.72 : 0.34);
+      const yTop = T.y0 + 4, yHit = T.y - nh / 2 - 4, yy = yTop + (yHit - yTop) * drop;
+      const wait = prog >= 1 ? 0.6 + 0.4 * Math.sin(now / 70) : 1;
+      ctx.globalAlpha = alpha * (0.35 + 0.65 * prog) * wait;
+      ctx.fillStyle = col;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(T.lineX - 11, yy - 12);
+      ctx.lineTo(T.lineX + 11, yy - 12);
+      ctx.lineTo(T.lineX, yy);
+      ctx.closePath();
+      ctx.fill();
+      if (prog > 0.2 && prog < 1) {
+        ctx.globalAlpha *= 0.35;
+        ctx.fillRect(T.lineX - 2, Math.max(yTop, yy - 12 - 26 * prog), 4, 26 * prog);
+      }
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = alpha;
+    }
+    // 進場白光＋橫掃的「挑戰來了！」
+    const fa = Math.max(0, 0.55 * (1 - (now - introT) / 420));
+    if (fa > 0) {
+      ctx.globalAlpha = fa;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(T.x, T.y0, T.w, T.h);
+    }
+    const bt = (now - introT) / 1100;
+    if (bt < 1) {
+      const e = bt < 0.25 ? easeOutBack(bt / 0.25) : 1, fade = bt > 0.7 ? 1 - (bt - 0.7) / 0.3 : 1;
+      const bx = T.x + T.w * (0.15 + 0.35 * Math.min(1, bt / 0.25)) + bt * 60;
+      ctx.globalAlpha = alpha * fade;
+      ctx.font = `900 ${Math.max(1, Math.round(T.h * 0.34 * e))}px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "#ff8a1f";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = GOLD_HEX;
+      ctx.fillText(`${TERM}來了！`, bx, T.y);
+    }
+    ctx.restore();
+  }
+
+  /** 軌道正上方的倒數「挑戰 N」（以拍為單位，跟著節奏跳），開始打過門就收掉 */
+  function drawCount(now, w) {
+    const beatsTo = w ? w.fillPos - posNow(now) : 0;
+    const n = w && beatsTo > 0.01 ? String(Math.ceil(beatsTo - 1e-6)) : "";
+    if (n !== countText) {
+      countText = n;
+      countT = now;
+    }
+    if (!n) return;
+    const T = trackBox(), tick = Math.min(1, (now - countT) / 250), k = 1 + 0.35 * (1 - easeOutBack(tick));
+    const word = Math.max(18, Math.min(26, H * 0.034)), num = Math.round(word * 1.7 * k);
+    ctx.save();
+    ctx.textBaseline = "alphabetic";
+    ctx.shadowColor = "rgba(0,0,0,.85)";
+    ctx.shadowBlur = 12;
+    ctx.font = `800 ${word}px ${FONT}`;
+    const ww = ctx.measureText(TERM).width;
+    ctx.font = `900 ${num}px ${FONT}`;
+    const nw = ctx.measureText(n).width;
+    const x = T.x + 110 - (ww + 10 + nw) / 2, y = T.y0 - 8;
+    ctx.font = `800 ${word}px ${FONT}`;
+    ctx.fillStyle = GOLD_HEX;
+    ctx.fillText(TERM, x, y);
+    ctx.font = `900 ${num}px ${FONT}`;
+    ctx.fillStyle = "#fff";
+    ctx.fillText(n, x + ww + 10, y);
+    ctx.restore();
+  }
+
+  function drawPops(now) {
+    for (let i = pops.length - 1; i >= 0; i--) {
+      const p = pops[i], a = (now - p.t) / p.dur;
+      if (a >= 1) {
+        pops.splice(i, 1);
+        continue;
+      }
+      const k = 1.3 - 0.3 * Math.min(1, a * 4), rise = a * p.size * 1.2;
+      ctx.save();
+      ctx.globalAlpha = 1 - a;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0,0,0,.8)";
+      ctx.shadowBlur = 10;
+      ctx.font = `800 ${Math.round(p.size * k)}px ${FONT}`;
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y - rise);
+      if (p.sub) {
+        ctx.font = `700 ${Math.round(p.size * 0.5)}px ${FONT}`;
+        ctx.fillStyle = "#fff";
+        ctx.fillText(p.sub, p.x, p.y - rise + p.size * 0.85);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** 爆發中的背景：金色光暈從中間往外，每一擊亮一下；兩側往上飄的金色光點 */
+  function burstBg(now) {
+    const f = Math.max(0, 1 - (now - burstFlash) / 260);
+    const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.45, Math.max(W, H) * 0.7);
+    g.addColorStop(0, rgba(GOLD, (0.1 + 0.22 * f) * goldK));
+    g.addColorStop(0.6, rgba([255, 138, 31], 0.06 * goldK));
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    if (Math.random() < 0.5 * goldK) {
+      parts.push({ x: Math.random() < 0.5 ? Math.random() * W * 0.15 : W - Math.random() * W * 0.15, y: H, vx: 0, vy: -200 - Math.random() * 200, life: 1, decay: 0.5, col: GOLD_HEX, size: 2 + Math.random() * 3, up: true });
+    }
+  }
+
+  /** 「能量爆發！」大字：畫在骨架後面（這張 canvas 在骨架 canvas 之下），不蓋住身體 */
+  function burstTitle(now) {
+    const t = (now - burstT) / 1300, e = Math.min(1, t / 0.18), k = t < 0.18 ? easeOutBack(e) : 1, fade = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
+    ctx.save();
+    ctx.globalAlpha = 0.75 * fade;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${Math.max(1, Math.round(Math.min(W * 0.09, 96) * k))}px ${FONT}`;
+    ctx.shadowColor = "#ff8a1f";
+    ctx.shadowBlur = 40;
+    ctx.fillStyle = GOLD_HEX;
+    ctx.fillText("能量爆發！", W / 2, H * 0.4);
+    ctx.restore();
+  }
+
+  /** 能量條：畫面右側直立，由下往上填；集能量時亮一下，爆發中變計時器 */
+  function drawEnergy(now, dt, isBurst) {
+    const bw = 14, x = W - bw - 22, y0 = Math.max(70, H * 0.16), bh = Math.max(120, H * 0.5), y1 = y0 + bh;
+    const target = isBurst ? 100 * (1 - (now - burstT) / BURST_MS) : energy;
+    energyShown += (target - energyShown) * Math.min(1, dt * (isBurst ? 30 : 8));
+    const fl = Math.max(0, 1 - (now - gainT) / 300);
+    ctx.save();
+    rrect(x, y0, bw, bh, bw / 2);
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.18)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.18)";
+    for (let k = 1; k < 4; k++) ctx.fillRect(x - 4, y0 + (bh * k) / 4, 4, 1);
+    const fh = Math.max(0, Math.min(1, energyShown / 100)) * bh;
+    if (fh > 1) {
+      const g = ctx.createLinearGradient(0, y1, 0, y0);
+      if (isBurst) {
+        const o = (now / 400) % 1;
+        g.addColorStop(0, "#ff8a1f");
+        g.addColorStop(o, "#fff4c2");
+        g.addColorStop(1, GOLD_HEX);
+      } else {
+        g.addColorStop(0, OK_HEX);
+        g.addColorStop(1, energyShown > 80 ? GOLD_HEX : "#7ee8c0");
+      }
+      ctx.shadowColor = isBurst ? GOLD_HEX : OK_HEX;
+      ctx.shadowBlur = 8 + 14 * fl + (isBurst || energyShown > 80 ? 8 + 6 * Math.sin(now / 120) : 0);
+      rrect(x, y1 - fh, bw, fh, bw / 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.font = `800 14px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = isBurst ? GOLD_HEX : "rgba(255,255,255,.8)";
+    ctx.fillText(isBurst ? "爆發" : "能量", x + bw / 2, y0 - 12);
+    ctx.fillStyle = "rgba(255,255,255,.65)";
+    ctx.font = "700 13px ui-monospace,Consolas,monospace";
+    ctx.fillText(isBurst ? `${Math.ceil((BURST_MS - (now - burstT)) / 1000)}s` : `${Math.floor(energy)}%`, x + bw / 2, y1 + 20);
+    ctx.restore();
+  }
+
+  function setShake(now) {
+    const on = now < shakeUntil;
+    if (!shakeEl || (!on && !shakeOn)) return;
+    shakeOn = on;
+    if (!on) {
+      shakeEl.style.transform = "";
+      return;
+    }
+    const k = ((shakeUntil - now) / 260) * shakeAmp;
+    shakeEl.style.transform = `translate(${((Math.random() - 0.5) * k).toFixed(1)}px,${((Math.random() - 0.5) * k).toFixed(1)}px)`;
+  }
+
+  let lastFrame = 0, wasActive = false, errorLogged = false;
+
+  function draw(now) {
+    const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
+    lastFrame = now;
+    const d = window.devicePixelRatio || 1;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (W < 200 || H < 200) return;
+
+    // 爆發結束 → 能量歸零重新累積
+    if (burstT > 0 && now - burstT >= BURST_MS && energy >= 100) {
+      energy = 0;
+      energyShown = 0;
+    }
+    const isBurst = bursting(now);
+    goldK = Math.max(0, Math.min(1, goldK + (isBurst ? dt * 3 : -dt * 1.5)));
+    if (goldK > 0) burstBg(now);
+    if (modules.energy && now - burstT < 1300) burstTitle(now);
+
+    if (modules.kit) {
+      updateBody();
+      drawKit(now);
+    }
+
+    const w = modules.track ? activeWin(now) : null;
+    trackAlpha = Math.max(0, Math.min(1, trackAlpha + (w ? dt * 5 : -dt * 3)));
+    if (w) {
+      lastWin = w;
+      if (w.id !== introId) {
+        introId = w.id;
+        introT = now;
+        pops.length = 0;
+      }
+    }
+    if (modules.track && trackAlpha > 0 && lastWin && seq[lastWin.landing] && seq[cur] && mpb && cur > 0) {
+      drawTrack(now, lastWin, trackAlpha);
+    }
+    drawParticles(now, dt);
+    if (modules.energy) drawEnergy(now, dt, isBurst);
+    if (modules.track) drawCount(now, w);
+    drawPops(now);
+    setShake(now);
+  }
+
+  return {
+    onStep(ev) {
+      try {
+        onStep(ev);
+      } catch (e) {
+        if (!errorLogged) perfLog.log("error", "grooveHud", `onStep 失敗：${e?.message}`);
+        errorLogged = true;
+      }
+    },
+
+    /** 每幀（main.js hudLoop）。active = 現在該不該顯示（節奏循環、沒有歌曲、鏡頭開著） */
+    frame(now, active) {
+      if (!active) {
+        if (wasActive) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          shakeUntil = 0;
+          setShake(now);
+          wasActive = false;
+        }
+        return;
+      }
+      wasActive = true;
+      try {
+        draw(now);
+      } catch (e) {
+        if (!errorLogged) perfLog.log("error", "grooveHud", `畫面失敗：${e?.message}`);
+        errorLogged = true;
+      }
+    },
+
+    getModules: () => ({ ...modules }),
+
+    /** 開關模塊。關掉時把那個模塊已經在畫面上的東西一次收乾淨 */
+    setModule(key, on) {
+      if (!(key in modules)) return;
+      modules[key] = !!on;
+      if (on) return;
+      if (key === "kit") {
+        kitQueue = [];
+        kickHit = null;
+        for (const d of kit) d.hit = null;
+      }
+      if (key === "track") {
+        trackAlpha = 0;
+        lastWin = null;
+        introId = null;
+        lineFlash = -1e9;
+        countText = "";
+        pops.length = 0;
+        parts.length = 0;
+        rings.length = 0;
+        shakeUntil = 0;
+      }
+      // 能量：收掉累積、進行中的爆發（金色背景、大字、震動、光圈）
+      if (key === "energy") {
+        energy = 0;
+        energyShown = 0;
+        burstT = -1e9;
+        burstFlash = -1e9;
+        goldK = 0;
+        parts.length = 0;
+        rings.length = 0;
+        shakeUntil = 0;
+      }
+    },
+  };
+}

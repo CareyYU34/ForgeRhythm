@@ -154,6 +154,42 @@ body {
   min-width: 84px;
 }
 
+/* 鏡頭狀態燈（main.js updateCameraIndicator 設 data-cam）：
+   on = 綠燈（鏡頭開著）；off = 按鈕整顆轉紅、紅燈閃，提醒現在沒有鏡頭；starting = 黃燈 */
+#toggle::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  flex: 0 0 auto;
+}
+#toggle[data-cam="on"]::before {
+  background: #3ddc97;
+  box-shadow: 0 0 8px #3ddc97;
+}
+#toggle[data-cam="starting"]::before {
+  background: #ffd257;
+  box-shadow: 0 0 8px #ffd257;
+}
+#toggle[data-cam="off"] {
+  background: rgba(220, 60, 60, 0.35);
+  border-color: rgba(255, 90, 90, 0.7);
+}
+#toggle[data-cam="off"]::before {
+  background: #ff5d5d;
+  box-shadow: 0 0 8px #ff5d5d;
+  animation: camera-off-blink 1.2s ease-in-out infinite;
+  /* ⚠ 閃爍放在獨立圖層：只改 opacity、不重繪。topbar 的按鈕都有 backdrop-filter，
+     閃爍若觸發重繪，Chrome 偶爾會把旁邊按鈕畫成一半深一半淺（歌曲鈕實際出現過） */
+  will-change: opacity;
+}
+@keyframes camera-off-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 .topbar-btn {
   display: inline-flex;
   align-items: center;
@@ -641,6 +677,15 @@ body {
 #output {
   pointer-events: none;
   border-radius: inherit;
+}
+
+/* 節奏循環的畫面模塊（grooveHud.js）：蓋滿鏡頭畫面、不鏡像（畫的是畫面座標） */
+.groove-hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 /* =========================
@@ -1363,6 +1408,50 @@ body {
 
 .song-exit-btn:hover {
   background: rgba(0, 0, 0, 0.75);
+}
+
+/* ══ 鏡頭沒開的提醒（畫面中央）══════════════════════════════════════
+   使用者離螢幕有距離 → 字要大；不擋點擊（按鈕在 topbar） */
+.camera-off-notice {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 40px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(255, 90, 90, 0.55);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.camera-off-notice.is-hidden {
+  display: none;
+}
+.camera-off-notice i {
+  font-size: clamp(32px, 5vw, 56px);
+  color: #ff5d5d;
+}
+.camera-off-notice[data-state="starting"] {
+  border-color: rgba(255, 210, 87, 0.55);
+}
+.camera-off-notice[data-state="starting"] i {
+  color: #ffd257;
+}
+.camera-off-title {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 32px);
+  font-weight: 800;
+}
+.camera-off-hint {
+  margin: 0;
+  font-size: clamp(14px, 1.8vw, 18px);
+  color: rgba(255, 255, 255, 0.7);
 }
 
 /* ══ 節奏循環速度狀態（camera-frame 左上）══════════════════════════════
