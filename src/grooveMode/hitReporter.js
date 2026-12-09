@@ -10,6 +10,13 @@
  *   其他（GitHub Pages 等）   → 不上傳，存在玩家瀏覽器（browserStore.js，IndexedDB）
  *                               設定面板「匯出打擊紀錄」→ 報表頁「載入檔案」
  *
+ * ═══ 場域模式（fieldMode.js）═══
+ *
+ * 只有場域模式（設定面板輸入密碼後 2 小時）才記錄：平常完全不送、不存、不拍（isEnabled）。
+ * 每筆 log 在第一擊時決定要不要記錄：
+ *   第一擊時是場域模式 → 這一筆整筆記錄（中途到期也收尾送完）；
+ *   不是 → 這一擊不記，下一擊再看（場域模式中途才啟用，就從啟用後的第一擊開始記）。
+ *
  * ═══ 一筆 log ═══
  *
  * 一筆 log = 一次選人：每次進入選人階段（開鏡頭後第一次選人、追丟重選、按「選擇玩家」）
@@ -66,7 +73,7 @@ export const REPORT_TUNING = {
   /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.4.25",
+  APP_VERSION: "0.4.26",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
@@ -122,8 +129,9 @@ export function resolveTarget(hostname = globalThis.location?.hostname ?? "") {
  * @param {ReturnType<typeof resolveTarget>} [opts.target]  送到哪裡（預設依網址自動判斷）
  * @param {(opts?: { sync?: boolean }) => any} [opts.snapshot]
  *   拍一張，見 snapshot.js（sync 時直接回傳 { image, drawMs, encodeMs }|null，否則回傳 Promise）
+ * @param {() => boolean} [opts.isEnabled]  現在要不要記錄（場域模式，見 fieldMode.js）；每筆 log 的第一擊時問
  */
-export function createHitReporter({ target = resolveTarget(), snapshot = null } = {}) {
+export function createHitReporter({ target = resolveTarget(), snapshot = null, isEnabled = () => true } = {}) {
   const session = uuid();
   const url = target.ingest;
   const shotUrl = target.shot;
@@ -334,6 +342,8 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null } 
       // 還沒選人就打（理論上不會：沒鎖定玩家就沒有骨架）→ 照樣開一筆
       if (!log) log = { id: uuid(), reason: "initial", t0: null, seq: 0, confirmed: false, pre: [], batch: [] };
       if (log.t0 === null) {
+        // 不是場域模式：這一擊不記（t0 留 null，下一擊再問；整筆沒記到就什麼都不送）
+        if (!isEnabled()) return;
         log.t0 = nowMs;
         if (!tableSent) {
           tableSent = true;

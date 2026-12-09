@@ -28,8 +28,13 @@
           <div class="sound-rack is-hidden" id="soundRack"></div>
           <!-- 除錯區小標題由 ui.js 於 #debugControls 內插入 -->
           <div class="debug-controls" id="debugControls"></div>
+          <!-- 場域模式（輸入密碼後 2 小時記錄打擊與截圖，見 grooveMode/fieldMode.js），由 ui.js 渲染 -->
+          <div class="field-mode-controls" id="fieldModeControls"></div>
         </div>
       </div>
+
+      <!-- 場域模式記錄中的標示（main.js syncFieldBadge）：讓現場看得出這台正在收資料 -->
+      <span class="field-mode-badge" id="fieldModeBadge" hidden></span>
 
       <!-- ══ 歌曲模式入口 ══
            ⚠ 刻意排在 #toggle（開啟鏡頭）之前 —— 那顆按鈕的文字長度會隨狀態

@@ -1963,3 +1963,69 @@ body {
 .settings-action-btn.is-recording:hover {
   background: rgba(220, 50, 50, 0.5);
 }
+
+/* ══ 場域模式（grooveMode/fieldMode.js）══════════════════════════════════ */
+
+/* 設定面板最下方一區 */
+.field-mode-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+/* 密碼欄＋按鈕 / 倒數＋按鈕：左欄撐開，按鈕固定寬 */
+.field-mode-row {
+  grid-template-columns: 1fr 96px;
+}
+/* ⚠ .settings-control-row 有 display: grid，會蓋掉 hidden 屬性 */
+.field-mode-row[hidden] {
+  display: none;
+}
+.field-mode-hint,
+.field-mode-msg {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.field-mode-msg:empty {
+  display: none;
+}
+.field-mode-status {
+  color: #ff8a80;
+}
+.settings-password-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.75);
+  color: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  padding: 9px 10px;
+  outline: none;
+}
+.settings-password-input:focus {
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+.settings-password-input:disabled,
+.field-mode-controls .settings-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 頂列「記錄中」標示：排在最後（order 見上方歌曲清單的說明） */
+.field-mode-badge {
+  order: 7;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 90, 90, 0.8);
+  background: rgba(220, 50, 50, 0.3);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.field-mode-badge[hidden] {
+  display: none;
+}

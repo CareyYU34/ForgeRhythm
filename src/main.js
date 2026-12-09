@@ -50,6 +50,7 @@ import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
 import { createHitReporter, resolveTarget } from "./grooveMode/hitReporter.js";
 import { readJsonl, countLines, clearLines } from "./grooveMode/browserStore.js";
 import { createSnapshotter } from "./grooveMode/snapshot.js";
+import { fieldMode, formatRemaining } from "./grooveMode/fieldMode.js";
 import { createGrooveHud } from "./grooveMode/grooveHud.js";
 import { createSkeletonCenter } from "./skeletonCenter.js";
 
@@ -327,14 +328,14 @@ const getPlayingSession = () =>
       : null;
 
 // 打擊紀錄：節奏循環的每一擊上傳報表網站（ForgeRhythmReport）。一筆 log = 一次選人。
-// 截圖：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑（報表上按按鈕才顯示）。
+// 只在場域模式（設定面板輸入密碼後 2 小時，見 grooveMode/fieldMode.js）記錄，平常完全不記。
+// 截圖：鏡頭畫面＋玩家骨架與框，旁人的臉塗黑（報表上按按鈕才顯示）；只拍有記錄的 log。
 // ⚠ snapshotter、playerTracker 在下面才建立；這裡只傳 getter，第一擊時才會呼叫。
 let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新）
 let lastPoseMs = -Infinity; // lastPoseLandmarks 的時間（畫面模塊判斷玩家是否還在）
-/** 截圖開關：暫時關閉（待調整）。false = 不拍也不上傳；程式都留著，改回 true 即恢復 */
-const SNAPSHOT_ENABLED = false;
 const hitReporter = createHitReporter({
-  snapshot: SNAPSHOT_ENABLED ? (opts) => snapshotter.capture(opts) : null,
+  snapshot: (opts) => snapshotter.capture(opts),
+  isEnabled: () => fieldMode.isActive(),
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
@@ -877,7 +878,32 @@ async function bootstrap() {
     showHitExport: resolveTarget().kind === "browser",
     onExportHits: exportHitRecords,
     onClearHits: clearHitRecords,
+    fieldMode: {
+      isConfigured: fieldMode.isConfigured(),
+      isActive: () => fieldMode.isActive(),
+      remainingMs: () => fieldMode.remainingMs(),
+      formatRemaining,
+      unlock: (pw) => fieldMode.unlock(pw),
+      end: () => fieldMode.end(),
+      onChange: (fn) => fieldMode.onChange(fn),
+    },
   });
+
+  // 場域模式：頂列標示（看得出這台正在收資料）＋ pose log 記一筆
+  const fieldBadge = document.getElementById("fieldModeBadge");
+  let fieldWasActive = fieldMode.isActive();
+  const syncFieldBadge = (active, ms) => {
+    if (fieldBadge) {
+      fieldBadge.hidden = !active;
+      fieldBadge.textContent = active ? `● 場域模式・記錄中 ${formatRemaining(ms)}` : "";
+    }
+    if (active !== fieldWasActive) {
+      fieldWasActive = active;
+      perfLog.log("log", "fieldMode", active ? "場域模式啟用：開始記錄打擊與截圖" : "場域模式結束：不再記錄");
+    }
+  };
+  syncFieldBadge(fieldMode.isActive(), fieldMode.remainingMs());
+  fieldMode.onChange(syncFieldBadge);
 
   // 影片控制列速度變更時，反向同步到設定面板的速度選單，維持兩邊一致。
   document.getElementById("playbackSpeed")?.addEventListener("change", () => {

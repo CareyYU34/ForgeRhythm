@@ -278,6 +278,96 @@ export function bindSoundUI({ rackEl, soundLibrary, zones, zoneSound }) {
   }
 }
 
+/**
+ * 設定面板最下方的「場域模式」：輸入密碼 → 通過後顯示倒數與「結束」。
+ * 平常（未啟用）App 完全不記錄打擊與截圖；啟用後 2 小時內這台電腦的 log 都會上傳。
+ */
+function renderFieldMode(el, fm) {
+  el.innerHTML = "";
+  el.appendChild(sectionTitle("場域模式"));
+
+  const hint = document.createElement("div");
+  hint.className = "field-mode-hint";
+  hint.textContent = "輸入密碼後 2 小時內，這台電腦的打擊紀錄與截圖會上傳；平常不記錄。";
+  el.appendChild(hint);
+
+  // 未啟用：密碼欄＋啟用
+  const lockedRow = document.createElement("div");
+  lockedRow.className = "settings-control-row field-mode-row";
+  const input = document.createElement("input");
+  input.type = "password";
+  input.className = "settings-password-input";
+  input.id = "fieldModePassword";
+  input.placeholder = fm.isConfigured ? "密碼" : "尚未設定密碼";
+  input.autocomplete = "off";
+  input.disabled = !fm.isConfigured;
+  const unlockBtn = document.createElement("button");
+  unlockBtn.type = "button";
+  unlockBtn.className = "settings-action-btn";
+  unlockBtn.id = "fieldModeUnlockBtn";
+  unlockBtn.textContent = "啟用";
+  unlockBtn.disabled = !fm.isConfigured;
+  lockedRow.append(input, unlockBtn);
+
+  // 啟用中：倒數＋結束
+  const activeRow = document.createElement("div");
+  activeRow.className = "settings-control-row field-mode-row";
+  const status = document.createElement("div");
+  status.className = "settings-control-label field-mode-status";
+  const endBtn = document.createElement("button");
+  endBtn.type = "button";
+  endBtn.className = "settings-action-btn";
+  endBtn.id = "fieldModeEndBtn";
+  endBtn.textContent = "結束";
+  activeRow.append(status, endBtn);
+
+  const msg = document.createElement("div");
+  msg.className = "field-mode-msg";
+  msg.setAttribute("role", "status");
+
+  el.append(lockedRow, activeRow, msg);
+
+  const sync = (active = fm.isActive(), ms = fm.remainingMs()) => {
+    lockedRow.hidden = active;
+    activeRow.hidden = !active;
+    if (active) status.textContent = `● 記錄中・剩 ${fm.formatRemaining(ms)}`;
+  };
+
+  let busy = false;
+  const submit = async () => {
+    if (busy || !fm.isConfigured) return;
+    if (!input.value) {
+      msg.textContent = "請輸入密碼";
+      return;
+    }
+    busy = true;
+    unlockBtn.disabled = true;
+    msg.textContent = "驗證中…";
+    try {
+      const ok = await fm.unlock(input.value);
+      msg.textContent = ok ? "" : "密碼錯誤";
+      if (ok) input.value = "";
+    } catch (err) {
+      msg.textContent = String(err?.message ?? err);
+    } finally {
+      busy = false;
+      unlockBtn.disabled = false;
+      sync();
+    }
+  };
+  unlockBtn.addEventListener("click", submit);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submit();
+  });
+  endBtn.addEventListener("click", () => {
+    fm.end();
+    msg.textContent = "已結束，不再記錄";
+  });
+
+  fm.onChange((active, ms) => sync(active, ms));
+  sync();
+}
+
 export function initSettingsPanel({
   toggleBtn,
   panelEl,
@@ -318,9 +408,14 @@ export function initSettingsPanel({
   showHitExport = false,
   onExportHits,
   onClearHits,
+  // ── 場域模式（見 grooveMode/fieldMode.js）──
+  // { isConfigured, isActive(), remainingMs(), formatRemaining(ms), unlock(pw), end(), onChange(fn) }
+  fieldMode = null,
 }) {
   const controlsEl = panelEl.querySelector("#runtimeControls");
   const debugControlsEl = panelEl.querySelector("#debugControls");
+  const fieldModeEl = panelEl.querySelector("#fieldModeControls");
+  if (fieldModeEl && fieldMode) renderFieldMode(fieldModeEl, fieldMode);
 
   let visibilityControl = null;
 
