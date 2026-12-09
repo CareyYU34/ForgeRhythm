@@ -331,8 +331,10 @@ const getPlayingSession = () =>
 // ⚠ snapshotter、playerTracker 在下面才建立；這裡只傳 getter，第一擊時才會呼叫。
 let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新）
 let lastPoseMs = -Infinity; // lastPoseLandmarks 的時間（畫面模塊判斷玩家是否還在）
+/** 截圖開關：暫時關閉（待調整）。false = 不拍也不上傳；程式都留著，改回 true 即恢復 */
+const SNAPSHOT_ENABLED = false;
 const hitReporter = createHitReporter({
-  snapshot: (opts) => snapshotter.capture(opts),
+  snapshot: SNAPSHOT_ENABLED ? (opts) => snapshotter.capture(opts) : null,
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
