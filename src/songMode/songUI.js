@@ -185,7 +185,9 @@ export function createSongUI({ getLimbMode } = {}) {
           img.alt = "";
           cover.appendChild(img);
         } else {
-          cover.innerHTML = '<i class="fas fa-play"></i>';
+          // 沒有縮圖：依類型放圖示 —— 有影片的歌是底片，分部模式（無影片）是疊層
+          cover.innerHTML =
+            song.mode === "part" ? '<i class="fas fa-layer-group"></i>' : '<i class="fas fa-film"></i>';
         }
 
         const meta = document.createElement("span");
@@ -198,12 +200,13 @@ export function createSongUI({ getLimbMode } = {}) {
         const sub = document.createElement("span");
         sub.className = "song-lib-sub";
         sub.textContent = [
+          song.mode === "part" ? "分部模式" : "",
           song.bpm ? `${song.bpm} BPM` : "",
           song.noteCount ? `${song.noteCount} 顆` : "",
           song.duration ?? "",
         ]
-          .filter(Boolean)
-          .join("　");
+          .filter((s) => s && s !== "—") // 沒有長度（分部模式）就不顯示，不放占位的「—」
+          .join(" · ");
 
         meta.append(title, sub);
         item.append(cover, meta);

@@ -16,14 +16,35 @@ body {
 /* =========================
    Page layout
 ========================= */
+/* 介面色票（unslop 整理）：一條石墨灰階＋一個強調色。
+   強調色取大鼓的銅色 --song-kick：整個 App 的「選取／啟用／主要數值」都用它，
+   其餘一律灰階，顏色留給鼓色與打擊特效。 */
+:root {
+  --ui-deep: #0f0f10; /* 最深：輸入框、分段底 */
+  --ui-bg: #141415; /* 頁面底 */
+  --ui-card: #19191b; /* 面板 */
+  --ui-btn: #1c1c1e; /* 按鈕 */
+  --ui-raised: #232325; /* 浮起：次要按鈕、hover 列 */
+  --ui-hover: #2a2a2d;
+  --ui-line: rgba(237, 237, 237, 0.08); /* 細線 */
+  --ui-line-strong: rgba(237, 237, 237, 0.14);
+  --ui-text: #ededed;
+  --ui-text-2: #a1a1a6;
+  --ui-muted: #85858b;
+  --ui-accent: #c99a4d;
+  --ui-ok: #4cc38a;
+  --ui-warn: #e0a84a;
+  --ui-bad: #e5484d;
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-font: "Noto Sans TC", "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+  --ui-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
 body {
-  background: #0a0a0a;
-  font-family:
-    "Segoe UI",
-    system-ui,
-    -apple-system,
-    sans-serif;
-  color: #fff;
+  background: var(--ui-bg);
+  font-family: var(--ui-font);
+  color: var(--ui-text);
+  line-break: strict;
 
   height: 100vh;
   display: flex;
@@ -45,11 +66,30 @@ body {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 18px;
+  gap: 8px;
   margin-bottom: 8px;
   flex: 0 0 auto;
   z-index: 10;
-  min-height: 72px;
+  min-height: 56px;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+/* 下拉面板的捲軸：細、灰，不要系統預設的白色粗條 */
+.settings-panel,
+.song-lib-panel {
+  scrollbar-width: thin;
+  scrollbar-color: #38383b transparent;
+}
+
+/* 鍵盤焦點：統一用強調色外框 */
+:where(button, input, select, a):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
 /* Sound */
@@ -95,9 +135,7 @@ body {
 
 .zone-header {
   font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  opacity: 0.95;
+  font-weight: 500;
 }
 
 
@@ -116,31 +154,31 @@ body {
 
 .zone-label {
   font-size: 13px;
-  font-weight: 700;
-  opacity: 0.92;
+  color: var(--ui-text-2);
 }
 
 .rack-select {
-  background: rgba(0, 0, 0, 0.75);
-  color: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 10px;
-  padding: 6px 10px;
+  height: 32px;
+  background: var(--ui-raised);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
   outline: none;
 }
 
 
 .rack-select option,
 .control-select option {
-  background: #0a0a0a;
-  color: #ffffff;
+  background: var(--ui-card);
+  color: var(--ui-text);
 }
 
 
 .rack-select:focus,
 .control-select:focus {
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  border-color: var(--ui-line-strong);
 }
 /**
  * ⚠ 曾經是 position: absolute; left: 50%（釘在 topbar 正中）。
@@ -158,30 +196,28 @@ body {
    on = 綠燈（鏡頭開著）；off = 按鈕整顆轉紅、紅燈閃，提醒現在沒有鏡頭；starting = 黃燈 */
 #toggle::before {
   content: "";
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
+  background: var(--ui-muted);
   flex: 0 0 auto;
 }
 #toggle[data-cam="on"]::before {
-  background: #3ddc97;
-  box-shadow: 0 0 8px #3ddc97;
+  background: var(--ui-ok);
 }
 #toggle[data-cam="starting"]::before {
-  background: #ffd257;
-  box-shadow: 0 0 8px #ffd257;
+  background: var(--ui-warn);
 }
 #toggle[data-cam="off"] {
-  background: rgba(220, 60, 60, 0.35);
-  border-color: rgba(255, 90, 90, 0.7);
+  background: rgba(229, 72, 77, 0.16);
+  border-color: rgba(229, 72, 77, 0.5);
 }
+/* 關閉時的紅燈是整個介面唯一保留的循環動畫：鏡頭沒開＝什麼都不會響，這是要被注意到的警示 */
 #toggle[data-cam="off"]::before {
-  background: #ff5d5d;
-  box-shadow: 0 0 8px #ff5d5d;
+  background: var(--ui-bad);
   animation: camera-off-blink 1.2s ease-in-out infinite;
-  /* ⚠ 閃爍放在獨立圖層：只改 opacity、不重繪。topbar 的按鈕都有 backdrop-filter，
-     閃爍若觸發重繪，Chrome 偶爾會把旁邊按鈕畫成一半深一半淺（歌曲鈕實際出現過） */
+  /* ⚠ 閃爍放在獨立圖層：只改 opacity、不重繪。（曾經 topbar 按鈕有 backdrop-filter 時，
+     閃爍觸發重繪讓 Chrome 把旁邊按鈕畫成一半深一半淺；毛玻璃已拿掉，圖層仍保留） */
   will-change: opacity;
 }
 @keyframes camera-off-blink {
@@ -194,51 +230,41 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-btn);
 
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-
-  color: rgba(255, 255, 255, 0.95);
-  font-weight: 700;
+  color: var(--ui-text);
+  font-weight: 500;
   font-size: 14px;
-  letter-spacing: 0.2px;
-
-  box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 
   cursor: pointer;
   user-select: none;
 
   transition:
-    transform 160ms ease,
-    background 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    filter 160ms ease;
+    transform 120ms var(--ui-ease),
+    background-color 150ms var(--ui-ease),
+    border-color 150ms var(--ui-ease);
+}
+
+/* 圖示用次要文字色，大小一致 */
+.topbar-btn i {
+  width: 16px;
+  font-size: 14px;
+  color: var(--ui-text-2);
+  text-align: center;
 }
 
 .topbar-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  filter: brightness(1.06);
-  transform: translateY(-1px);
+  background: var(--ui-hover);
 }
 
 .topbar-btn:active {
-  transform: translateY(0px) scale(0.98);
-  box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.46),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transform: scale(0.98);
 }
 
 /* =========================
@@ -250,14 +276,16 @@ body {
   flex: 0 0 auto;
 }
 
-.calibrate-btn.is-active {
-  background: rgba(76, 175, 80, 0.25);
-  border-color: rgba(76, 175, 80, 0.5);
-  animation: calibrate-pulse 1.8s ease-in-out infinite;
+/* 啟用中的按鈕（校正中／選擇玩家中）：同一種樣子 —— 浮起一階＋銅色外框，不閃不脈衝 */
+.calibrate-btn.is-active,
+.pick-player-btn.is-active {
+  background: var(--ui-hover);
+  border-color: rgba(201, 154, 77, 0.6);
 }
 
-.calibrate-btn.is-active:hover {
-  background: rgba(76, 175, 80, 0.32);
+.calibrate-btn.is-active i,
+.pick-player-btn.is-active i {
+  color: var(--ui-accent);
 }
 
 /* 選擇玩家：與校準按鈕並排（order 相同，DOM 順序排在校準之後） */
@@ -266,24 +294,12 @@ body {
   flex: 0 0 auto;
 }
 
-.pick-player-btn.is-active {
-  background: rgba(255, 179, 0, 0.25);
-  border-color: rgba(255, 179, 0, 0.55);
-}
-
-.pick-player-btn.is-active:hover {
-  background: rgba(255, 179, 0, 0.32);
-}
 
 /* 辨認模式中整個鏡頭框可點選 */
 .camera-frame.is-picking-player {
   cursor: crosshair;
 }
 
-@keyframes calibrate-pulse {
-  0%, 100% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 0 rgba(76, 175, 80, 0); }
-  50% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 8px rgba(76, 175, 80, 0.15); }
-}
 .settings-wrap {
   order: 1;
   position: relative;
@@ -301,7 +317,7 @@ body {
 
 .settings-panel {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 8px);
   left: 0;
   z-index: 1000;
 
@@ -309,12 +325,11 @@ body {
   max-height: 70vh;
   overflow-y: auto;
 
-  padding: 14px;
+  padding: 0 24px 24px;
   border-radius: 16px;
-  background: rgba(15, 15, 18, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
 }
 
 .settings-panel.is-hidden {
@@ -322,89 +337,92 @@ body {
 }
 
 .settings-panel-header {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
-  color: #fff;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--ui-text);
+  margin: 0 -24px 8px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--ui-line);
 }
 
-/* 設定面板分區小標題（一般 / 歌曲模式 / 音色 / 除錯） */
+/* 設定面板分區小標題（一般 / 歌曲模式 / 音色 / 除錯）：上 24 下 8，靠近自己的內容 */
 .settings-section-title {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.5);
-  margin: 8px 0 2px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-text-2);
+  margin: 14px 0 -2px;
 }
 /* 群組內第一個標題（一般）不需要額外上緣間距 */
 .runtime-controls .settings-section-title:first-child {
-  margin-top: 0;
+  margin-top: 8px;
 }
 
 .runtime-controls {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 24px;
 }
 
 .debug-controls {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 24px;
 }
 
 .debug-controls:first-of-type {
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--ui-line);
 }
 
 .settings-control-row {
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 10px;
+  grid-template-columns: 152px 1fr;
+  gap: 16px;
   align-items: center;
+  min-height: 36px;
 }
 
 .settings-control-label {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.92);
-  font-weight: 700;
+  color: var(--ui-text);
+  font-weight: 400;
 }
 
 .settings-control-inputs {
   display: grid;
-  grid-template-columns: 1fr 88px;
-  gap: 8px;
+  grid-template-columns: 1fr 72px;
+  gap: 12px;
   align-items: center;
 }
 
 .settings-control-inputs input[type="range"] {
   width: 100%;
+  accent-color: var(--ui-accent);
 }
 
 .settings-number-input {
   width: 100%;
-  background: rgba(0, 0, 0, 0.75);
-  color: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 10px;
-  padding: 6px 8px;
+  height: 32px;
+  background: var(--ui-deep);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-family: var(--ui-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   outline: none;
 }
 
 .settings-number-input:focus {
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  border-color: var(--ui-line-strong);
 }
 
 .settings-toggle-row {
-  grid-template-columns: 160px auto;
+  grid-template-columns: 152px auto;
 }
 
 .settings-switch {
@@ -414,69 +432,56 @@ body {
   padding: 0;
   border: 0;
   background: transparent;
-  color: rgba(255, 255, 255, 0.95);
+  color: var(--ui-text);
   font-size: 14px;
-  font-weight: 700;
   cursor: pointer;
-  transition:
-    transform 160ms ease,
-    filter 160ms ease;
-}
-
-.settings-switch:hover {
-  filter: brightness(1.05);
+  transition: transform 120ms var(--ui-ease);
 }
 
 .settings-switch:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
+/* 開關：36×20，開＝銅色，關＝灰 */
 .settings-switch-track {
   position: relative;
-  width: 58px;
-  height: 32px;
-  border-radius: 999px;
-  background: #4caf50;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 6px 20px rgba(0, 0, 0, 0.25);
-  transition:
-    background 180ms ease,
-    box-shadow 180ms ease;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--ui-accent);
+  transition: background-color 150ms var(--ui-ease);
 }
 
 .settings-switch-thumb {
   position: absolute;
-  top: 3px;
-  left: 29px;
-  width: 26px;
-  height: 26px;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #eef5ea;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
-  transition:
-    left 180ms ease,
-    background 180ms ease;
+  background: var(--ui-text);
+  transform: translateX(16px);
+  transition: transform 150ms var(--ui-ease);
 }
 
 .settings-switch[data-enabled="false"] .settings-switch-track {
-  background: rgba(255, 255, 255, 0.18);
+  background: #38383b;
 }
 
 .settings-switch[data-enabled="false"] .settings-switch-thumb {
-  left: 3px;
-  background: rgba(255, 255, 255, 0.94);
+  transform: translateX(0);
 }
 
 .settings-panel .sound-rack {
   position: static;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 
   width: 100%;
   min-width: 0;
   max-width: none;
+  margin-bottom: 24px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -487,27 +492,28 @@ body {
 
 .settings-panel .zone-block {
   height: 100%;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 14px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
   padding: 12px;
 }
 
 .settings-panel .zone-header {
-  color: #fff;
-  font-weight: 700;
-  margin-bottom: 10px;
+  color: var(--ui-text);
+  font-weight: 500;
+  margin-bottom: 8px;
 }
 
 .settings-panel .zone-row {
   display: grid;
-  grid-template-columns: 90px 1fr;
-  gap: 10px;
+  grid-template-columns: 88px 1fr;
+  gap: 12px;
   align-items: center;
 }
 
 .settings-panel .zone-label {
-  color: #fff;
-  font-size: 14px;
+  color: var(--ui-text-2);
+  font-size: 13px;
 }
 
 .settings-panel .rack-select {
@@ -533,7 +539,7 @@ body {
 .midi-library-row,
 .yt-input-row {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -555,22 +561,27 @@ body {
 .midi-control,
 .yt-url,
 .yt-load-btn {
-  min-height: 42px;
+  height: 36px;
 }
 
 .midi-control {
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(0, 0, 0, 0.75);
-  color: rgba(255, 255, 255, 0.95);
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-deep);
+  color: var(--ui-text);
+  font-size: 13px;
   outline: none;
+}
+
+.midi-control::placeholder,
+.yt-url::placeholder {
+  color: var(--ui-muted);
 }
 
 .midi-control:focus,
 .yt-url:focus {
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  border-color: var(--ui-line-strong);
 }
 
 .midi-song-query {
@@ -587,26 +598,29 @@ body {
 
 .yt-url {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-deep);
+  color: var(--ui-text);
+  font-size: 13px;
   outline: none;
 }
 
 .yt-load-btn {
   width: 56px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 0;
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-raised);
+  color: var(--ui-text);
+  font-size: 14px;
   cursor: pointer;
+  transition: background-color 150ms var(--ui-ease);
 }
 
 .yt-load-btn:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: var(--ui-hover);
 }
 
 /* =========================
@@ -627,7 +641,7 @@ body {
   height: 100%;
   background: #17cd4a;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 16px;
   z-index: 1;
 }
 
@@ -705,9 +719,10 @@ body {
   width: 100%;
   aspect-ratio: 16 / 11.5;
   background: #000;
-  border-radius: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
 }
 
 .player,
@@ -727,7 +742,8 @@ body {
 }
 
 .overlay-play i {
-  font-size: 48px;
+  font-size: 40px;
+  color: var(--ui-text);
 }
 
 .controls-bar {
@@ -738,19 +754,30 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(10px);
+  gap: 8px;
+  padding: 8px;
+  background: rgba(15, 15, 16, 0.88);
 }
 
 .btn,
 .fullscreen-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #fff;
+  color: var(--ui-text);
   cursor: pointer;
-  font-size: 16px;
+  font-size: 14px;
+  transition: background-color 150ms var(--ui-ease);
+}
+
+.btn:hover,
+.fullscreen-btn:hover {
+  background: var(--ui-raised);
 }
 
 .volume-container {
@@ -767,8 +794,10 @@ body {
 .slider {
   width: 120px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 2px;
   appearance: none;
+  background: #2e2e31;
+  accent-color: var(--ui-accent);
   outline: none;
 }
 
@@ -887,25 +916,30 @@ body {
 
 .slider::-webkit-slider-thumb {
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: #fff;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ui-text);
   cursor: pointer;
 }
 
 .control-select {
-  background: rgba(255, 255, 255, 1);
-  border: 1px solid rgba(255, 255, 255, 1);
-  color: #000;
-  border-radius: 10px;
-  padding: 6px 8px;
+  height: 28px;
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-line);
+  color: var(--ui-text);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-family: var(--ui-mono);
+  font-size: 12px;
   outline: none;
 }
 
 .time {
+  font-family: var(--ui-mono);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.9;
+  color: var(--ui-text-2);
   white-space: nowrap;
 }
 
@@ -995,9 +1029,7 @@ body {
   grid-template-rows: 1fr auto;
   align-items: stretch;
   justify-items: center;
-  background: rgba(0, 0, 0, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 15, 16, 0.94);
 }
 
 .calib-overlay.is-hidden { display: none !important; }
@@ -1009,20 +1041,20 @@ body {
   z-index: 2;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: 1px solid rgba(255,255,255,0.25);
-  background: rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.85);
+  border-radius: 10px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-btn);
+  color: var(--ui-text-2);
   font-size: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 160ms ease, transform 160ms ease;
+  transition: background-color 150ms var(--ui-ease), color 150ms var(--ui-ease);
 }
 .calib-cancel-btn:hover {
-  background: rgba(255,255,255,0.22);
-  transform: scale(1.08);
+  background: var(--ui-hover);
+  color: var(--ui-text);
 }
 
 /* ── 圖片區（row 1）── */
@@ -1043,8 +1075,7 @@ body {
   max-height: 100%;
   object-fit: contain;
   object-position: center;
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.55);
+  border-radius: 12px;
 }
 
 .calib-overlay.is-done .calib-visual-wrap { display: none; }
@@ -1073,19 +1104,20 @@ body {
 
 /* snapshot 倒數 */
 .calib-countdown-num {
+  font-family: var(--ui-mono);
   font-size: clamp(56px, 10vw, 96px);
-  font-weight: 900;
+  font-weight: 500;
   line-height: 1;
-  color: #fff;
-  letter-spacing: -2px;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 文字說明（快照 & 打擊共用） */
 .calib-instruction {
-  font-size: clamp(15px, 2.2vw, 22px);
-  font-weight: 600;
-  color: rgba(255,255,255,0.82);
-  line-height: 1.5;
+  font-size: clamp(18px, 2.6vw, 28px);
+  font-weight: 700;
+  color: var(--ui-text);
+  line-height: 1.4;
   max-width: 400px;
 }
 
@@ -1101,10 +1133,9 @@ body {
 .calib-progress-track {
   position: relative;
   width: min(360px, 80vw);
-  height: 24px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.12);
-  border: 2px solid rgba(255,255,255,0.18);
+  height: 8px;
+  border-radius: 4px;
+  background: #2e2e31;
   overflow: hidden;
 }
 
@@ -1113,44 +1144,42 @@ body {
   top: 0; left: 0;
   height: 100%;
   width: 0%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255,200,50,0.9) 0%, rgba(255,230,100,1) 100%);
-  box-shadow: 0 0 14px rgba(255,200,50,0.5);
-  transition: width 280ms cubic-bezier(0.34,1.56,0.64,1);
+  background: var(--ui-accent);
+  transition: width 280ms var(--ui-ease);
 }
 
 .calib-progress-divider {
   position: absolute;
   top: 0; bottom: 0;
-  width: 3px;
-  background: rgba(0,0,0,0.35);
+  width: 6px;
+  background: #0f0f10;
   transform: translateX(-50%);
   pointer-events: none;
   z-index: 1;
 }
 
 .calib-strike-counter {
-  font-size: clamp(20px, 3.5vw, 32px);
-  font-weight: 800;
-  color: rgba(255,255,255,0.75);
-  letter-spacing: 1px;
+  font-family: var(--ui-mono);
+  font-size: clamp(16px, 2.4vw, 22px);
+  font-weight: 400;
+  color: var(--ui-text-2);
   font-variant-numeric: tabular-nums;
 }
 
 /* DONE */
 .calib-done-icon {
-  font-size: clamp(80px, 14vw, 120px);
-  color: #4caf50;
+  font-size: clamp(56px, 10vw, 88px);
+  color: var(--ui-ok);
 }
 .calib-done-text {
-  font-size: clamp(28px, 5vw, 46px);
-  font-weight: 800;
-  color: #fff;
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 700;
+  color: var(--ui-text);
 }
 .calib-done-sub {
-  font-size: clamp(16px, 2.2vw, 22px);
-  color: rgba(255,255,255,0.6);
-  font-weight: 500;
+  font-size: clamp(16px, 2.2vw, 20px);
+  color: var(--ui-text-2);
+  font-weight: 400;
 }
 
 /* =========================
@@ -1226,8 +1255,8 @@ body {
 
 /* 面板開啟時，按鈕維持高亮 —— 讓使用者知道這個下拉是誰開的 */
 .song-lib-btn.is-open {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.34);
+  background: var(--ui-hover);
+  border-color: var(--ui-line-strong);
 }
 
 /**
@@ -1248,26 +1277,24 @@ body {
   left: 0;
   z-index: 1000;
 
-  width: 340px;
+  width: 360px;
   max-width: 92vw;
   max-height: 70vh;
   overflow-y: auto;
 
-  padding: 14px;
-  border-radius: 16px;
-  background: rgba(15, 15, 18, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
 }
 
 .song-lib-head {
-  margin: 0 0 11px;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.42);
+  margin: 0;
+  padding: 8px 8px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-text-2);
 }
 
 .song-lib-item {
@@ -1275,29 +1302,26 @@ body {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 9px;
-  margin-bottom: 6px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  min-height: 56px;
+  padding: 8px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
+  transition: background-color 150ms var(--ui-ease);
 }
 
 .song-lib-item:hover,
 .song-lib-item:focus-visible {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(233, 230, 220, 0.32);
-  outline: none;
+  background: var(--ui-raised);
 }
 
 .song-lib-item:hover .song-lib-cover {
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--ui-text);
 }
 
 .song-lib-item:last-of-type {
@@ -1306,15 +1330,15 @@ body {
 
 .song-lib-cover {
   flex: 0 0 auto;
-  width: 74px;
-  height: 44px;
+  width: 64px;
+  height: 40px;
   border-radius: 6px;
-  background: #2a323d;
+  background: var(--ui-deep);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.35);
-  font-size: 16px;
+  color: var(--ui-muted);
+  font-size: 14px;
   overflow: hidden;
 }
 
@@ -1331,8 +1355,8 @@ body {
 }
 
 .song-lib-title {
-  font-size: 13px;
-  color: #fff;
+  font-size: 14px;
+  color: var(--ui-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1340,18 +1364,19 @@ body {
 
 .song-lib-sub {
   margin-top: 2px;
-  font-family: var(--song-mono);
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .song-lib-hint {
-  margin: 12px 0 0;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 11.5px;
+  margin: 8px 0 0;
+  padding: 12px 8px 4px;
+  border-top: 1px solid var(--ui-line);
+  font-size: 13px;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--ui-text-2);
 }
 
 /* ══ player-card 內的本機影片 ═══════════════════════════════════════════ */
@@ -1376,11 +1401,11 @@ body {
   left: 10px;
   top: 9px;
   z-index: 4;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(0, 0, 0, 0.5);
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.78);
+  background: rgba(15, 15, 16, 0.8);
+  font-size: 12px;
+  color: var(--ui-text);
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1392,22 +1417,22 @@ body {
   right: 9px;
   top: 9px;
   z-index: 4;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-  font-size: 12px;
+  border-radius: 8px;
+  background: rgba(15, 15, 16, 0.8);
+  color: var(--ui-text);
+  font-size: 14px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 150ms var(--ui-ease);
 }
 
 .song-exit-btn:hover {
-  background: rgba(0, 0, 0, 0.75);
+  background: var(--ui-raised);
 }
 
 /* ══ 鏡頭沒開的提醒（畫面中央）══════════════════════════════════════
@@ -1421,37 +1446,36 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 24px 40px;
-  border-radius: 20px;
-  background: rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(255, 90, 90, 0.55);
-  color: #fff;
+  gap: 12px;
+  padding: 32px 40px;
+  border-radius: 16px;
+  background: rgba(25, 25, 27, 0.92);
+  border: 1px solid var(--ui-line);
+  color: var(--ui-text);
   text-align: center;
   pointer-events: none;
 }
 .camera-off-notice.is-hidden {
   display: none;
 }
+/* 狀態只靠圖示顏色：關閉＝紅、啟動中＝琥珀 */
 .camera-off-notice i {
-  font-size: clamp(32px, 5vw, 56px);
-  color: #ff5d5d;
-}
-.camera-off-notice[data-state="starting"] {
-  border-color: rgba(255, 210, 87, 0.55);
+  font-size: clamp(28px, 4vw, 40px);
+  color: var(--ui-bad);
 }
 .camera-off-notice[data-state="starting"] i {
-  color: #ffd257;
+  color: var(--ui-warn);
 }
 .camera-off-title {
   margin: 0;
-  font-size: clamp(20px, 3vw, 32px);
-  font-weight: 800;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 700;
 }
 .camera-off-hint {
   margin: 0;
-  font-size: clamp(14px, 1.8vw, 18px);
-  color: rgba(255, 255, 255, 0.7);
+  font-size: clamp(14px, 1.6vw, 16px);
+  line-height: 1.6;
+  color: var(--ui-text-2);
 }
 
 /* ══ 節奏循環速度狀態（camera-frame 左上）══════════════════════════════
@@ -1462,24 +1486,25 @@ body {
   top: 12px;
   z-index: 3;
   margin: 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(15, 15, 16, 0.8);
+  color: var(--ui-text);
   font-size: clamp(16px, 2.4vw, 24px);
   font-weight: 700;
   pointer-events: none;
-  transition: background 0.2s;
+  transition: background-color 200ms var(--ui-ease);
 }
 .groove-tempo-badge[data-state="idle"],
 .groove-tempo-badge[data-state="measuring"] {
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--ui-text-2);
 }
+/* 加快＝暖、放慢＝冷：站遠也一眼分得出，色調收進同一組色票 */
 .groove-tempo-badge[data-state="faster"] {
-  background: rgba(220, 70, 40, 0.85);
+  background: rgba(200, 92, 66, 0.9);
 }
 .groove-tempo-badge[data-state="slower"] {
-  background: rgba(40, 110, 220, 0.85);
+  background: rgba(66, 118, 184, 0.9);
 }
 
 /* ══ HUD（camera-frame 底部中央）═══════════════════════════════════════ */
@@ -1538,7 +1563,7 @@ body {
    自走動畫時長固定，影片暫停或 seek 後會與拍點脫節 ——
    狀態必須由影片時間驅動，這裡只負責觸發一次 transition 再回彈。 */
 .song-countdown-num[data-pop="1"] {
-  transform: scale(1.35);
+  transform: scale(1.15);
 }
 
 .song-countdown-num[data-go="1"] {
@@ -1559,9 +1584,9 @@ body {
   position: relative;
   flex: 1 1 auto;
   height: var(--song-block-h);
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(0, 0, 0, 0.32);
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: rgba(15, 15, 16, 0.6);
   overflow: hidden;
 }
 
@@ -1760,8 +1785,7 @@ body {
      next 放大到 64px 後，指針會從它中間穿過。 */
   z-index: 1;
   width: 2px;
-  background: rgba(233, 230, 220, 0.85);
-  box-shadow: 0 0 8px rgba(233, 230, 220, 0.5);
+  background: var(--ui-text);
   pointer-events: none;
 }
 
@@ -1774,8 +1798,7 @@ body {
   align-items: center;
   justify-content: center;
   font-size: 18px;
-  letter-spacing: 0.3em;
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--ui-muted);
 }
 
 /* ── 游標（除錯用，預設隱藏）── */
@@ -1837,23 +1860,20 @@ body {
   gap: 8px;
   padding: 24px;
   text-align: center;
-  background: rgba(0, 0, 0, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 15, 16, 0.94);
 }
 .part-overlay.is-hidden { display: none !important; }
 
 .part-overlay-title {
   margin: 0;
-  font-size: clamp(22px, 4vw, 34px);
-  font-weight: 800;
-  color: #fff;
+  font-size: clamp(22px, 4vw, 32px);
+  font-weight: 700;
+  color: var(--ui-text);
 }
 .part-overlay-sub {
-  margin: 0 0 12px;
-  font-size: clamp(13px, 2vw, 16px);
-  color: rgba(255, 255, 255, 0.6);
-  font-weight: 500;
+  margin: 0 0 16px;
+  font-size: clamp(14px, 2vw, 16px);
+  color: var(--ui-text-2);
 }
 
 .part-grid {
@@ -1868,19 +1888,21 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 18px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  gap: 4px;
+  padding: 20px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-btn);
+  color: var(--ui-text);
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  transition: transform 120ms var(--ui-ease), background-color 150ms var(--ui-ease), border-color 150ms var(--ui-ease);
 }
 .part-pick-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.45);
-  transform: translateY(-2px);
+  background: var(--ui-hover);
+  border-color: var(--ui-line-strong);
+}
+.part-pick-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 .part-pick-btn:disabled {
   opacity: 0.4;
@@ -1891,8 +1913,8 @@ body {
   font-weight: 700;
 }
 .part-pick-sub {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  color: var(--ui-text-2);
 }
 
 /* 無影片版面：空的影片區中央顯示「你打：X」 */
@@ -1904,9 +1926,9 @@ body {
   margin: 0;
   padding: 0 16px;
   text-align: center;
-  font-size: clamp(20px, 4vw, 34px);
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.85);
+  font-size: clamp(20px, 4vw, 32px);
+  font-weight: 700;
+  color: var(--ui-text);
   pointer-events: none;
 }
 .song-part-label.is-hidden { display: none !important; }
@@ -1919,17 +1941,17 @@ body {
 .settings-inline-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
+  gap: 8px 32px;
 }
-/* 開關：標籤緊貼開關，不用 160px 標籤欄 */
+/* 開關：標籤緊貼開關，不用 152px 標籤欄 */
 .settings-inline-group > .settings-control-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 /* 按鈕：平分整行寬度 */
 .settings-button-group {
-  gap: 10px;
+  gap: 8px;
 }
 .settings-button-group > .settings-control-row {
   flex: 1 1 0;
@@ -1937,31 +1959,35 @@ body {
 
 /* 設定面板動作按鈕（匯出 log 等） */
 .settings-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-raised);
+  color: var(--ui-text);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background-color 150ms var(--ui-ease), transform 120ms var(--ui-ease);
 }
 .settings-action-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.45);
+  background: var(--ui-hover);
 }
 .settings-action-btn:active {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
-/* 手動記錄 log 進行中 */
-.settings-action-btn.is-recording {
-  background: rgba(220, 50, 50, 0.35);
-  border-color: rgba(255, 90, 90, 0.8);
-}
-.settings-action-btn.is-recording:hover {
-  background: rgba(220, 50, 50, 0.5);
+/* 手動記錄 log 進行中：按鈕本身不變色，前面亮一顆紅燈 */
+.settings-action-btn.is-recording::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-bad);
 }
 
 /* ══ 場域模式（grooveMode/fieldMode.js）══════════════════════════════════ */
@@ -1970,13 +1996,14 @@ body {
 .field-mode-controls {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ui-line);
 }
 /* 密碼欄＋按鈕 / 倒數＋按鈕：左欄撐開，按鈕固定寬 */
 .field-mode-row {
   grid-template-columns: 1fr 96px;
+  gap: 8px;
 }
 /* ⚠ .settings-control-row 有 display: grid，會蓋掉 hidden 屬性 */
 .field-mode-row[hidden] {
@@ -1984,27 +2011,30 @@ body {
 }
 .field-mode-hint,
 .field-mode-msg {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ui-text-2);
 }
 .field-mode-msg:empty {
   display: none;
 }
 .field-mode-status {
-  color: #ff8a80;
+  color: var(--ui-bad);
+  font-variant-numeric: tabular-nums;
 }
 .settings-password-input {
   width: 100%;
-  background: rgba(0, 0, 0, 0.75);
-  color: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 10px;
-  padding: 9px 10px;
+  height: 36px;
+  background: var(--ui-deep);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 14px;
   outline: none;
 }
 .settings-password-input:focus {
-  border-color: rgba(255, 255, 255, 0.38);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  border-color: rgba(237, 237, 237, 0.28);
 }
 .settings-password-input:disabled,
 .field-mode-controls .settings-action-btn:disabled {
@@ -2016,16 +2046,281 @@ body {
 .field-mode-badge {
   order: 7;
   flex: 0 0 auto;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 90, 90, 0.8);
-  background: rgba(220, 50, 50, 0.3);
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(229, 72, 77, 0.5);
+  background: rgba(229, 72, 77, 0.16);
+  color: var(--ui-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.field-mode-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-bad);
+}
 .field-mode-badge[hidden] {
   display: none;
+}
+
+/* ══ unslop 第二輪：結構上的調整（ui.js 產生的新元件＋影片卡分段）══════════ */
+
+/* 數值框不要系統的上下箭頭（白色、和深色面板衝突）；用滑桿或直接輸入 */
+.settings-number-input {
+  -moz-appearance: textfield;
+}
+.settings-number-input::-webkit-inner-spin-button,
+.settings-number-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 設定面板標題列右側的小提示 */
+.settings-panel-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.settings-panel-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ui-muted);
+}
+
+/* 開關列帶說明：標籤｜說明｜開關 */
+.settings-toggle-row.has-hint {
+  grid-template-columns: 152px 1fr auto;
+}
+.settings-control-hint {
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+
+/* 滑桿＋刻度 */
+.settings-range {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-range-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0 7px; /* 半顆滑桿把手：刻度對齊把手中心的可動範圍 */
+}
+.settings-range-ticks i {
+  width: 1px;
+  height: 3px;
+  background: rgba(237, 237, 237, 0.2);
+}
+.settings-range-ticks i.is-major {
+  height: 6px;
+}
+
+/* 分段按鈕 */
+.settings-segmented-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.settings-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--ui-deep);
+  border: 1px solid var(--ui-line);
+}
+.settings-segmented button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ui-ease), color 150ms var(--ui-ease);
+}
+.settings-segmented button:hover {
+  color: var(--ui-text);
+}
+.settings-segmented button.is-selected {
+  background: #2e2e31;
+  color: var(--ui-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* 畫面模塊卡片：面板裡唯一有顏色的地方，用鼓色畫出模塊在畫面上的樣子 */
+.hud-module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.hud-module-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-line);
+}
+.hud-module-tile > .settings-control-row {
+  display: flex;
+  justify-content: space-between;
+  min-height: 20px;
+}
+.hud-module-preview {
+  position: relative;
+  height: 64px;
+  border-radius: 8px;
+  background: var(--ui-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 150ms var(--ui-ease);
+}
+.hud-module-tile[data-enabled="false"] .hud-module-preview {
+  opacity: 0.3;
+}
+/* 鼓組：大鼓（銅）、小鼓（青）、Hi-Hat（霜藍） */
+.hud-module-preview[data-kind="kit"] {
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 16px;
+  box-sizing: border-box;
+}
+.hud-module-preview[data-kind="kit"] i {
+  display: block;
+  border-radius: 50%;
+}
+.hud-module-preview[data-kind="kit"] i:nth-child(1) { width: 28px; height: 28px; background: var(--song-kick); }
+.hud-module-preview[data-kind="kit"] i:nth-child(2) { width: 22px; height: 22px; background: var(--song-snare); }
+.hud-module-preview[data-kind="kit"] i:nth-child(3) { width: 20px; height: 6px; border-radius: 3px; background: var(--song-hat); margin-bottom: 22px; }
+/* 挑戰軌道：打擊線＋往左移的音符 */
+.hud-module-preview[data-kind="track"]::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 20px;
+  height: 24px;
+  border-radius: 4px;
+  background: var(--ui-btn);
+}
+.hud-module-preview[data-kind="track"]::after {
+  content: "";
+  position: absolute;
+  left: 32px;
+  top: 20px;
+  width: 2px;
+  height: 24px;
+  background: var(--ui-text);
+}
+.hud-module-preview[data-kind="track"] i {
+  position: absolute;
+  top: 26px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.hud-module-preview[data-kind="track"] i:nth-child(1) { left: 22%; background: var(--song-kick); }
+.hud-module-preview[data-kind="track"] i:nth-child(2) { left: 38%; background: var(--song-snare); }
+.hud-module-preview[data-kind="track"] i:nth-child(3) { left: 54%; background: var(--song-kick); }
+.hud-module-preview[data-kind="track"] i:nth-child(4) { left: 70%; background: var(--song-snare); }
+.hud-module-preview[data-kind="track"] i:nth-child(5) { left: 84%; background: var(--song-hat); }
+/* 能量條 */
+.hud-module-preview[data-kind="energy"]::before {
+  content: "";
+  width: 70%;
+  height: 8px;
+  border-radius: 4px;
+  /* 跟 grooveHud 實際的能量條同色（綠 → 淺綠） */
+  background: linear-gradient(to right, #3ddc97, #7ee8c0 64%, var(--ui-btn) 64%);
+}
+.hud-module-preview[data-kind="energy"] i { display: none; }
+
+/* 除錯開關：三格小卡片 */
+.settings-toggle-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.settings-inline-group.settings-toggle-tiles > .settings-control-row {
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--ui-bg);
+}
+
+/* 場域模式「啟用」是這區唯一的主要動作：淺色實心按鈕 */
+#fieldModeUnlockBtn:not(:disabled) {
+  background: var(--ui-text);
+  color: var(--ui-bg);
+  border-color: transparent;
+}
+#fieldModeUnlockBtn:not(:disabled):hover {
+  background: #ffffff;
+}
+
+/* 影片卡三段：標題列／影片／控制列 */
+.video-wrapper {
+  aspect-ratio: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-card);
+}
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--ui-line);
+}
+/* 一般 YouTube 播放時標題列裡什麼都沒有 → 整列收起來 */
+.player-head:not(:has(> :not(.is-hidden))) {
+  display: none;
+}
+.player-head .song-title {
+  position: static;
+  max-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+}
+.player-head .song-exit-btn {
+  position: static;
+  margin-left: auto;
+  background: transparent;
+  color: var(--ui-text-2);
+}
+.player-head .song-exit-btn:hover {
+  background: var(--ui-raised);
+  color: var(--ui-text);
+}
+.video-area {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+}
+.video-wrapper .controls-bar {
+  position: static;
+  background: var(--ui-card);
+  border-top: 1px solid var(--ui-line);
 }

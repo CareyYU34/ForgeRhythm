@@ -123,7 +123,20 @@ function createNumericControl({
 
   setFromInternal(value);
 
-  inputsWrap.appendChild(range);
+  // 滑桿下方的刻度（像混音台推桿的刻度），每 10% 一格、每 30% 長一點；純裝飾，不可點
+  const rangeWrap = document.createElement("div");
+  rangeWrap.className = "settings-range";
+  const ticks = document.createElement("div");
+  ticks.className = "settings-range-ticks";
+  ticks.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 10; i++) {
+    const t = document.createElement("i");
+    if (i % 3 === 0) t.className = "is-major";
+    ticks.appendChild(t);
+  }
+  rangeWrap.append(range, ticks);
+
+  inputsWrap.appendChild(rangeWrap);
   inputsWrap.appendChild(number);
   row.appendChild(title);
   row.appendChild(inputsWrap);
@@ -131,9 +144,13 @@ function createNumericControl({
   return { row, syncDisplay };
 }
 
-function createToggleControl({ label, value, onChange, id }) {
+/**
+ * 開關一列。hint：標籤右邊的一句說明（muted），讓人不用猜這個開關做什麼。
+ */
+function createToggleControl({ label, value, onChange, id, hint }) {
   const row = document.createElement("div");
   row.className = "settings-control-row settings-toggle-row";
+  if (hint) row.classList.add("has-hint");
 
   const title = document.createElement("div");
   title.className = "settings-control-label";
@@ -169,9 +186,99 @@ function createToggleControl({ label, value, onChange, id }) {
   });
 
   row.appendChild(title);
+  if (hint) {
+    const hintEl = document.createElement("div");
+    hintEl.className = "settings-control-hint";
+    hintEl.textContent = hint;
+    row.appendChild(hintEl);
+  }
   row.appendChild(toggleWrap);
 
   return row;
+}
+
+/**
+ * 二～三選一的分段按鈕（取代下拉選單：選項少時一眼看得到全部）。
+ * options 可帶 hint：選到時顯示在按鈕右邊，說明這個選項的實際效果。
+ */
+function createSegmentedControl({ label, value, options, onChange }) {
+  const row = document.createElement("div");
+  row.className = "settings-control-row";
+
+  const title = document.createElement("div");
+  title.className = "settings-control-label";
+  title.textContent = label;
+
+  const right = document.createElement("div");
+  right.className = "settings-segmented-wrap";
+
+  const group = document.createElement("div");
+  group.className = "settings-segmented";
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", label);
+
+  const hintEl = document.createElement("div");
+  hintEl.className = "settings-control-hint";
+
+  const buttons = options.map((opt) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.textContent = opt.label;
+    b.addEventListener("click", () => {
+      if (current === opt.value) return;
+      select(opt.value);
+      onChange(opt.value);
+    });
+    group.appendChild(b);
+    return b;
+  });
+
+  let current = null;
+  const select = (v) => {
+    current = v;
+    options.forEach((opt, i) => {
+      const on = opt.value === v;
+      buttons[i].setAttribute("aria-checked", String(on));
+      buttons[i].classList.toggle("is-selected", on);
+    });
+    hintEl.textContent = options.find((o) => o.value === v)?.hint ?? "";
+  };
+  select(value);
+
+  right.append(group, hintEl);
+  row.append(title, right);
+  return row;
+}
+
+/**
+ * 畫面模塊卡片：上面是這個模塊在畫面上的樣子（CSS 畫的縮圖，用鼓色），下面是名稱＋開關。
+ * 關掉時縮圖變暗，開關狀態一眼可見。
+ */
+function createModuleTile({ kind, label, value, onChange, id }) {
+  const tile = document.createElement("div");
+  tile.className = "hud-module-tile";
+  tile.dataset.enabled = String(value);
+
+  const preview = document.createElement("div");
+  preview.className = "hud-module-preview";
+  preview.dataset.kind = kind;
+  preview.setAttribute("aria-hidden", "true");
+  const parts = { kit: 3, track: 5, energy: 1 }[kind] ?? 0;
+  for (let i = 0; i < parts; i++) preview.appendChild(document.createElement("i"));
+
+  const row = createToggleControl({
+    id,
+    label,
+    value,
+    onChange: (v) => {
+      tile.dataset.enabled = String(v);
+      onChange(v);
+    },
+  });
+
+  tile.append(preview, row);
+  return tile;
 }
 
 /** 分區小標題（設定面板用），回傳一個 div。 */
@@ -330,7 +437,7 @@ function renderFieldMode(el, fm) {
   const sync = (active = fm.isActive(), ms = fm.remainingMs()) => {
     lockedRow.hidden = active;
     activeRow.hidden = !active;
-    if (active) status.textContent = `● 記錄中・剩 ${fm.formatRemaining(ms)}`;
+    if (active) status.textContent = `記錄中・剩 ${fm.formatRemaining(ms)}`;
   };
 
   let busy = false;
@@ -459,6 +566,7 @@ export function initSettingsPanel({
     controlsEl.appendChild(
       createToggleControl({
         label: "膝蓋觸發",
+        hint: "關閉後抬膝不會發聲",
         value: kneeTriggerEnabled,
         onChange: onKneeTriggerChange,
       }),
@@ -469,12 +577,12 @@ export function initSettingsPanel({
 
     // 打法：groove = 任何部位都推進 groove／fill（預設）；mapping = 打哪裡響哪個音
     controlsEl.appendChild(
-      createSelectControl({
+      createSegmentedControl({
         label: "打法",
         value: freeStyle ?? "groove",
         options: [
-          { value: "groove", label: "節奏循環" },
-          { value: "mapping", label: "位置對應" },
+          { value: "groove", label: "節奏循環", hint: "任何部位都推進節奏" },
+          { value: "mapping", label: "位置對應", hint: "打哪裡響哪個音" },
         ],
         onChange: onFreeStyleChange,
       }),
@@ -482,16 +590,18 @@ export function initSettingsPanel({
 
     // 畫面模塊（節奏循環，見 grooveMode/grooveHud.js）：現場依需求即時開關
     if (hudModules && typeof onHudModuleChange === "function") {
-      controlsEl.appendChild(sectionTitle("畫面模塊（節奏循環）"));
-      const moduleGroup = inlineGroup();
+      controlsEl.appendChild(sectionTitle("畫面模塊（節奏循環時顯示）"));
+      const moduleGroup = document.createElement("div");
+      moduleGroup.className = "hud-module-grid";
       for (const [key, label] of [
-        ["kit", "① 鼓組"],
-        ["track", "② 挑戰軌道"],
-        ["energy", "③ 能量條"],
+        ["kit", "鼓組"],
+        ["track", "挑戰軌道"],
+        ["energy", "能量條"],
       ]) {
         moduleGroup.appendChild(
-          createToggleControl({
+          createModuleTile({
             id: `hudModule-${key}`,
+            kind: key,
             label,
             value: !!hudModules[key],
             onChange: (value) => onHudModuleChange(key, value),
@@ -509,13 +619,13 @@ export function initSettingsPanel({
     //   standard = 大鼓限膝蓋、其餘限手部
     //   allKnee  = 全部音符都限膝蓋
     controlsEl.appendChild(
-      createSelectControl({
+      createSegmentedControl({
         label: "部位配對",
         value: limbMode,
         options: [
-          { value: "off", label: "不配對（任何部位）" },
-          { value: "standard", label: "標準（大鼓限膝蓋）" },
-          { value: "allKnee", label: "全膝蓋" },
+          { value: "off", label: "不配對", hint: "任何部位都算" },
+          { value: "standard", label: "標準", hint: "大鼓限膝蓋，其餘限手部" },
+          { value: "allKnee", label: "全膝蓋", hint: "全部音符限膝蓋" },
         ],
         onChange: onLimbModeChange,
       }),
@@ -526,7 +636,8 @@ export function initSettingsPanel({
     controlsEl.appendChild(
       createToggleControl({
         id: "settingsDifficultyToggle",
-        label: "進階難度（八分音符）",
+        label: "進階難度",
+        hint: "吃全部八分音符，下次選歌時生效",
         value: advancedDifficulty,
         onChange: onAdvancedDifficultyChange,
       }),
@@ -558,8 +669,8 @@ export function initSettingsPanel({
     // ── 除錯 ──
     debugControlsEl.appendChild(sectionTitle("除錯"));
 
-    // 開關橫排
-    const toggleGroup = inlineGroup();
+    // 開關：三格並排的小卡片
+    const toggleGroup = inlineGroup("settings-toggle-tiles");
     debugControlsEl.appendChild(toggleGroup);
 
     toggleGroup.appendChild(
@@ -597,7 +708,8 @@ export function initSettingsPanel({
         onClick: () => {
           const recording = onToggleRecordLog();
           const btn = recordRow.querySelector("button");
-          btn.textContent = recording ? "● 停止並匯出 log" : "開始記錄 log";
+          // 記錄中的紅燈由 CSS（.is-recording::before）畫，文字不放符號
+          btn.textContent = recording ? "停止並匯出 log" : "開始記錄 log";
           btn.classList.toggle("is-recording", recording);
         },
       });

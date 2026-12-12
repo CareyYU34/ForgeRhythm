@@ -895,7 +895,7 @@ async function bootstrap() {
   const syncFieldBadge = (active, ms) => {
     if (fieldBadge) {
       fieldBadge.hidden = !active;
-      fieldBadge.textContent = active ? `● 場域模式・記錄中 ${formatRemaining(ms)}` : "";
+      fieldBadge.textContent = active ? `場域模式・記錄中 ${formatRemaining(ms)}` : ""; // 紅燈由 CSS ::before 畫
     }
     if (active !== fieldWasActive) {
       fieldWasActive = active;

@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <title>Forge Rhythm</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 介面字型：Noto Sans TC（中文）＋ JetBrains Mono（數值、時間）。載入失敗時 styles.css 退回系統字型 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
     <link rel="stylesheet" href="styles.css" />
     <link
       rel="stylesheet"
@@ -20,7 +27,9 @@
         </button>
 
         <div class="settings-panel is-hidden" id="settingsPanel">
-          <div class="settings-panel-header">工具設定</div>
+          <div class="settings-panel-header">
+            工具設定<span class="settings-panel-hint">點面板外關閉</span>
+          </div>
           <!-- 一般 / 歌曲模式 兩區的小標題由 ui.js 於 #runtimeControls 內插入 -->
           <div class="runtime-controls" id="runtimeControls"></div>
           <!-- 音色只在自由模式「位置對應」打法時用得到，其餘時候隱藏（main.js syncSoundRackVisibility） -->
@@ -66,7 +75,7 @@
             <input
               id="midiSongQuery"
               class="midi-control midi-song-query"
-              placeholder="歌曲名稱搜尋"
+              placeholder="歌曲名稱"
             />
             <select id="midiCategory" class="midi-control midi-category">
               <option value="">全部類別</option>
@@ -75,7 +84,7 @@
               <option value="">請先輸入歌曲名稱或選擇類別</option>
             </select>
             <div class="yt-input-row">
-              <input id="ytUrl" class="yt-url" placeholder="youtube 連結輸入" />
+              <input id="ytUrl" class="yt-url" placeholder="YouTube 網址" />
               <button id="ytLoadBtn" class="yt-load-btn">載入</button>
             </div>
           </div>
@@ -210,32 +219,37 @@
 
       <div id="ytPanel" class="player-card is-hidden">
         <div class="video-wrapper">
-          <!-- ⚠ YT.Player 會用 iframe「取代」你給它的 div，destroy 後那個 div
-               就不存在了。因此改成宿主容器，由 ytAdapter 每次自己生子 div。 -->
-          <div class="player-host" id="playerHost"></div>
+          <!-- 影片卡分三段：標題列（歌名＋退出，只在歌曲模式出現）、影片、控制列。
+               控制列不再疊在影片上，不會遮到畫面。 -->
+          <div class="player-head">
+            <span class="song-title is-hidden" id="songTitle"></span>
+            <button
+              class="song-exit-btn is-hidden"
+              id="songExitBtn"
+              aria-label="退出歌曲模式"
+            >
+              <i class="fas fa-xmark"></i>
+            </button>
+          </div>
 
-          <!-- 歌曲模式的本機影片，與 playerHost 互斥顯示 -->
-          <video
-            id="songVideo"
-            class="song-video is-hidden"
-            playsinline
-          ></video>
+          <div class="video-area">
+            <!-- ⚠ YT.Player 會用 iframe「取代」你給它的 div，destroy 後那個 div
+                 就不存在了。因此改成宿主容器，由 ytAdapter 每次自己生子 div。 -->
+            <div class="player-host" id="playerHost"></div>
 
-          <span class="song-title is-hidden" id="songTitle"></span>
+            <!-- 歌曲模式的本機影片，與 playerHost 互斥顯示 -->
+            <video
+              id="songVideo"
+              class="song-video is-hidden"
+              playsinline
+            ></video>
 
-          <!-- 分部模式（無影片）時，在空的影片區顯示「你打：X」 -->
-          <p class="song-part-label is-hidden" id="songPartLabel"></p>
+            <!-- 分部模式（無影片）時，在空的影片區顯示「你打：X」 -->
+            <p class="song-part-label is-hidden" id="songPartLabel"></p>
 
-          <button
-            class="song-exit-btn is-hidden"
-            id="songExitBtn"
-            aria-label="退出歌曲模式"
-          >
-            <i class="fas fa-xmark"></i>
-          </button>
-
-          <div class="overlay-play" id="overlayPlay">
-            <i class="fas fa-play"></i>
+            <div class="overlay-play" id="overlayPlay">
+              <i class="fas fa-play"></i>
+            </div>
           </div>
 
           <div class="controls-bar">

@@ -439,7 +439,8 @@ function updateProgress() {
 function updateSilderFill(slider) {
   const percentage =
     ((slider.value - slider.min) / (slider.max - slider.min)) * 100;
-  slider.style.background = `linear-gradient(to right, #f90000 ${percentage}%, rgba(255, 255, 255, 0.1) ${percentage}%)`;
+  // 填色＝介面強調色（銅），未填＝灰；顏色跟 styles.css 的 --ui-accent 一致
+  slider.style.background = `linear-gradient(to right, var(--ui-accent) ${percentage}%, #2e2e31 ${percentage}%)`;
 }
 
 function formatTime(seconds) {

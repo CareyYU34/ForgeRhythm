@@ -73,7 +73,7 @@ export const REPORT_TUNING = {
   /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.4.26",
+  APP_VERSION: "0.4.27",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
