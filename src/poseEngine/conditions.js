@@ -40,6 +40,15 @@ export function monitoringTriggerConditions(
   // belowSinceMs（診斷用）：本次下擊 PF「首次 ≤ PF_HIT」的幀時間。
   // 觸發時間 − 它 = 越線後被速度門檻 / 冷卻擋住多久才觸發。
   if (PF > PF_HIT) {
+    // 剛從線下回到線上（上一下不論有沒有響）＝ 新的一下開始：下擊段從這裡重新起算。
+    // 舊版只在「有響」時重設 strokePeakPF，沒響的那一下過後 strokePeakPF 停在舊的高點，
+    // 下一下只要沒抬超過它就不歸零 → strokeSpeedMax 混進上一下和抬手的速度，
+    // 判定靠巧合、log 的 spPk 也不準（forgeAnalysis 2026-12-18 重跑：響的次數 ±2，誤觸不變）。
+    // 放在累積之後：這一幀是往上抬，速度不算進下一下。
+    if (State.belowSinceMs != null) {
+      State.strokePeakPF = PF;
+      State.strokeSpeedMax = 0;
+    }
     State.canHit = true;
     State.belowSinceMs = null;
   } else if (State.belowSinceMs == null) {
