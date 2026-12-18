@@ -104,7 +104,7 @@ const HAND_ZONE = "front";
  * windowDropStrongHit 隨 windowDropHit 等比縮放（adaptiveMonitor 只調 windowDropHit 一個旋鈕），
  * 其餘欄位使用靜態預設。
  */
-function getKneeThresholds(profile, side) {
+export function getKneeThresholds(profile, side) {
   const base = KNEE_THRESHOLDS_DEFAULT;
   if (!profile?.knee?.[side]) return base;
   const k = profile.knee[side];
@@ -221,6 +221,9 @@ export function createInitialPoseState() {
 
     // ── 膝蓋靜止基準 y（adaptiveMonitor 動態追蹤；null = 尚未量到，退回 profile.kneeBaseline）──
     kneeRestY: null, // { left, right }
+
+    // ── 本幀判斷快照（poseLoop 寫、strikeTracer 讀；null = 還沒判斷過，例如未校準）──
+    detectFrame: null,
   };
 }
 
@@ -1043,6 +1046,57 @@ export function createPredictWebcam({
               );
             }
           }
+
+          // ── 本幀判斷快照（給 strikeTracer 讀，見 poseEngine/strikeTracer.js）──
+          // 打擊報表要「每一下打擊的過程」（有響、沒響都要），線上也要記，所以不能靠只在本地端
+          // 運作的 perfLog。這裡只把本幀實際比對的量與門檻放進 state，判斷邏輯完全不受影響；
+          // strikeTracer 在下一幀的 onFrame 讀它（同 adaptiveMonitor：只透過 state 溝通）。
+          const handSnap = (side, params, cordon, ok, speed, hs, adj) =>
+            params
+              ? {
+                  pf: ok ? (cordon?.PF ?? null) : null,
+                  sp: speed,
+                  // 打擊當幀 strokeSpeedMax 已歸零，比對用的峰值在 hitStrokeSpeed
+                  spPk: hs?.didHit ? hs.hitStrokeSpeed : (hs?.strokeSpeedMax ?? 0),
+                  line: params.PF_HIT + TUNING.PF_HIT_SLACK + adj,
+                  base: params.PF_HIT,
+                  adj,
+                  spHit: params.SPEED_HIT * TUNING.SPEED_HIT_SCALE,
+                  cool: params.COOLDOWN_MS,
+                  arm: !!hs?.canHit,
+                  hit: !!hs?.didHit,
+                  lastHitMs: hs?.lastHitMs ?? -Infinity,
+                  restY: state.kneeRestY?.[side] ?? null,
+                }
+              : null;
+          const kneeSnap = (m, thr, ks) =>
+            m
+              ? {
+                  dy: m.windowDy,
+                  pk: m.maxDownSpeed,
+                  xy: m.xyRatio,
+                  dfr: m.downFrameRatio,
+                  thr,
+                  arm: state.kneeTriggerEnabled ? !!ks?.canHit : null,
+                  mask: state.kneeTriggerEnabled ? !!ks?.handMasked : null,
+                  hit: !!(state.kneeTriggerEnabled && ks?.didHit),
+                  lastHitMs: ks?.lastHitMs ?? -Infinity,
+                }
+              : null;
+          state.detectFrame = {
+            t: webTimeMs,
+            kOn: !!state.kneeTriggerEnabled,
+            vis: state.visibilityThreshold,
+            scale: bodyScale,
+            hand: {
+              left: handSnap("left", leftParams, state.leftThighCordon, handOk.left, leftHandSpeed, state.leftState, leftKneeAdj),
+              right: handSnap("right", rightParams, state.rightThighCordon, handOk.right, rightHandSpeed, state.rightState, rightKneeAdj),
+            },
+            knee: {
+              left: kneeSnap(leftKneeMetrics, leftKneeThr, state.leftKneeState),
+              right: kneeSnap(rightKneeMetrics, rightKneeThr, state.rightKneeState),
+            },
+          };
 
           // ── 診斷紀錄（本地端、演奏中才收）──
           // 放在本區塊末端，才拿得到本幀計算出的門檻與膝蓋補償量。

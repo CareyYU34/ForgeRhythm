@@ -34,6 +34,7 @@ import { createPlayerTracker } from "./poseEngine/playerSelector.js";
 import { createCalibrationEngine } from "./poseEngine/calibration.js";
 import { buildCalibrationProfile } from "./poseEngine/calibrationProfile.js";
 import { createAdaptiveMonitor } from "./poseEngine/adaptiveMonitor.js";
+import { createStrikeTracer } from "./poseEngine/strikeTracer.js";
 import { perfLog } from "./poseEngine/perfLog.js";
 import { ACCENT_LOOKAHEAD_HITS } from "./poseEngine/accentPose.js";
 import { createHitEffectManager } from "./poseEngine/hitEffects.js";
@@ -339,6 +340,26 @@ const hitReporter = createHitReporter({
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
+// 打擊報表的「打擊過程」：每一下有響、沒響的下擊（poseEngine/strikeTracer.js，只讀 state）。
+// 只記節奏循環（報表分析的是節奏循環的 log）；歌曲／分部模式、對應打法不記。
+const strikeTracer = createStrikeTracer({
+  state,
+  onStrike: (rec) => {
+    if (!getActiveSession() && state.freeStyle === "groove") hitReporter.recordStrike(rec);
+  },
+});
+
+// 打擊報表的「門檻調整」：adaptiveMonitor 與校準改門檻時的訊息＋改完的門檻快照。
+// debug（每個下擊週期的樣本產出）太多，不收；main 只收校準相關的三行（data 是整份 session，不送）。
+const ADAPT_MAIN_TEXTS = new Set(["校準完成", "動態參數 profile", "校準品質警告"]);
+perfLog.onLog(({ level, source, text }) => {
+  if (level === "debug") return;
+  const ok = source === "adaptiveMonitor" || source === "校準" || (source === "main" && ADAPT_MAIN_TEXTS.has(text));
+  if (!ok) return;
+  // adaptiveMonitor 有些地方先 log 再改門檻 → 等這段同步程式跑完（microtask）再讀快照
+  queueMicrotask(() => hitReporter.recordAdapt({ source, level, text, thr: strikeTracer.thresholds() }));
+});
+
 /** 畫面模塊的鼓組跟著玩家：玩家消失這麼久就不畫鼓組（ms） */
 const HUD_BODY_STALE_MS = 400;
 
@@ -439,7 +460,10 @@ audioEngine.setHitSoundListener((soundId) => {
 const PICK_BTN_IDLE_HTML = '<i class="fas fa-user-check"></i> 選擇玩家';
 const playerTracker = createPlayerTracker({
   getSelectorLandmarker: () => state.poseSelectorLandmarker,
-  onSelectStage: (reason) => hitReporter.startLog(reason),
+  onSelectStage: (reason) => {
+    strikeTracer.flush(); // 進行中的那一下算在上一筆 log
+    hitReporter.startLog(reason);
+  },
   onPickingChange: (picking) => {
     playerPicking = picking;
     applyCameraFeedVisibility();
@@ -501,6 +525,9 @@ const predictWebcam = createPredictWebcam({
     // ── 監控引擎每幀更新 ──
     monitor.feedFrame(poseLandmarks, nowMs);
 
+    // ── 打擊過程（讀上一幀 poseLoop 寫的 state.detectFrame）──
+    strikeTracer.feed();
+
     // 校準完成時：建立正式 profile 並重置監控狀態
     if (calibration.getPhase() === calibration.PHASES.DONE) {
       const session = calibration.getSession();
@@ -547,6 +574,7 @@ const stopCam = () => {
   //   否則會留下「有背景/影片在播但打什麼都沒反應」的狀態。
   songSession.exit("camera-off");
   partSession.exit("camera-off");
+  strikeTracer.flush(); // 進行中的那一下算在這一筆 log
   hitReporter.endLog("camera_off");
   monitor.stop();
   // 重開鏡頭 = 重新整理網頁：校準流程（含已完成的結果）、節點狀態、

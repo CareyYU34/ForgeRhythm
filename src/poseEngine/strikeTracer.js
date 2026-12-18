@@ -1,0 +1,313 @@
+/**
+ * poseEngine/strikeTracer.js
+ *
+ * 職責：把「每一下打擊的過程」整理成一筆紀錄 —— 有響的、沒響的都要（打擊報表用，見
+ * grooveMode/hitReporter.js 的 strikes 事件）。用來回頭核對動態門檻：
+ *   沒響的下擊差在哪（沒打到線／太慢／冷卻中／沒重新武裝），有響的離線多遠、手速多少，
+ *   以及當時的門檻（adaptiveMonitor 漂移後的 PF_HIT、膝蓋 windowDropHit…）是多少。
+ *
+ * ═══ 與 pose engine 的關係 ═══
+ *
+ * 同 adaptiveMonitor：完全在 poseLoop 之外，只讀 state。poseLoop 每幀在判斷區塊末端寫
+ * state.detectFrame（本幀實測量＋實際比對的門檻＋判斷結果），這裡在下一幀的 onFrame 讀
+ * （t 沒變就跳過），所以紀錄比畫面晚一幀，判斷完全不受影響。
+ * 不用 perfLog：perfLog 只在本地端運作，報表要的是場域（線上）的資料。
+ *
+ * ═══ 手：一下打擊 = 一次下擊循環 ═══
+ *
+ * 切法與 adaptiveMonitor 的 near-miss 偵測一致（HAND_NM_MIN_DEPTH / HAND_NM_REVERSAL_DELTA）：
+ *   PF 創新高 → 視為手還在往上抬，過程從這裡重新起算；
+ *   PF 從谷底回升超過 REVERSAL_DELTA → 這一下結束。
+ *   深度（起點 PF − 谷底）不到 MIN_DEPTH 且沒觸發 → 懸停抖動，不記。
+ *   手看不到（pf = null）→ 進行中的那一下以 lost: true 收尾。
+ * 沒響的原因（依 conditions.js monitoringTriggerConditions 的觸發條件，取最接近觸發的那一幀）：
+ *   shallow  PF 沒有低到判定線（line = PF_HIT + 寬容量 + 提膝補償）
+ *   slow     到線了，但下擊段峰值手速 < spHit
+ *   cooldown 到線、夠快，但在冷卻中
+ *   unarmed  到線、夠快、不在冷卻，但沒有重新武裝（上一擊後 PF 沒回到線之上）
+ *
+ * ═══ 膝：一下 = 一段明顯下落 ═══
+ *
+ * windowDy ≥ NEAR_RATIO × windowDropHit（同 adaptiveMonitor 的近失比例）開始，
+ * 回到 windowDropRelease 以下（或膝蓋看不到）結束；記下落最大那一幀的特徵。
+ * 膝蓋觸發關閉時不記（不可能觸發，手拍大腿帶動的膝蓋晃動只會是雜訊）。
+ * 沒響的原因（依 monitoringKneeKickConditions）：masked（同側手擊遮罩）、cooldown、unarmed、
+ *   drop（下落不夠）、speed（下落沒到 strong 且峰值速度不夠）、xy（水平移動太多）、dfr（下降幀比例不夠）。
+ */
+
+import { getZoneParams, TUNING } from "./calibrationProfile.js";
+import { getKneeThresholds } from "./poseLoop.js";
+
+export const TRACE_TUNING = {
+  /** 手：下擊深度（起點 PF − 谷底）至少這樣才算一下（同 adaptiveMonitor HAND_NM_MIN_DEPTH） */
+  HAND_MIN_DEPTH: 0.15,
+  /** 手：谷底回升超過這個量才算這一下結束（同 HAND_NM_REVERSAL_DELTA） */
+  HAND_REVERSAL: 0.03,
+  /** 膝：下落達 windowDropHit 的幾成才算一下（同 adaptiveMonitor NEAR_MISS_RATIO） */
+  KNEE_NEAR_RATIO: 0.7,
+  /** 過程最多保留幾幀（超過留最後這些；30fps ≈ 1.5 秒） */
+  MAX_FRAMES: 45,
+};
+
+const r3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
+const SIDES = /** @type {const} */ (["left", "right"]);
+const SIDE_TAG = { left: "L", right: "R" };
+
+/**
+ * @param {Object} deps
+ * @param {Object} deps.state              poseLoop 的共享 state（讀 detectFrame、calibrationProfile）
+ * @param {(rec: Object) => void} deps.onStrike  每結束一下呼叫一次（rec 見下方 emitHand / emitKnee）
+ */
+export function createStrikeTracer({ state, onStrike }) {
+  let lastT = null;
+  /** 每側手：{ start, frames: [{ t, pf, sp, spPk, line, arm, hit, cool, lastHitMs }], minPF, active } */
+  const hand = { left: null, right: null };
+  /** 每側膝：{ frames: [{ t, dy, pk, xy, dfr, arm, mask, hit, thr }] } */
+  const knee = { left: null, right: null };
+
+  const profileKind = () => (state.calibrationProfile?.calibratedAt ? "calib" : "default");
+
+  // ─── 手 ─────────────────────────────────────────────────────────────
+
+  function newHand(f) {
+    return { frames: [f], peak: f.pf, minPF: f.pf, minAt: 0, hitAt: -1 };
+  }
+
+  /** 這一幀若沒觸發，最接近觸發時是卡在哪一個條件 */
+  function handBlock(f) {
+    if (f.pf > f.line) return "shallow";
+    if (f.spPk < f.spHit) return "slow";
+    if (f.t - f.lastHitMs < f.cool) return "cooldown";
+    if (!f.arm) return "unarmed";
+    return null;
+  }
+  const BLOCK_RANK = { unarmed: 0, cooldown: 1, slow: 2, shallow: 3 };
+
+  function emitHand(side, s, lost) {
+    const fs = s.frames;
+    const depth = s.peak - s.minPF;
+    const hit = s.hitAt >= 0;
+    if (!hit && depth < TRACE_TUNING.HAND_MIN_DEPTH) return;
+    const key = hit ? fs[s.hitAt] : fs[s.minAt];
+    // 沒響：取「最接近觸發」的那一幀的卡點（到線的幀優先，其中再看卡在哪一關）
+    let reason = null;
+    if (!hit) {
+      let best = null;
+      for (const f of fs) {
+        const b = handBlock(f);
+        if (b && (best === null || BLOCK_RANK[b] < BLOCK_RANK[best])) best = b;
+      }
+      reason = best ?? "shallow";
+    }
+    const t0 = fs[0].t;
+    const trough = fs[s.minAt];
+    const spPk = Math.max(...fs.map((f) => f.spPk));
+    onStrike({
+      type: "hand",
+      side: SIDE_TAG[side],
+      t: Math.round(key.t),
+      hit,
+      ...(reason ? { reason } : {}),
+      ...(lost ? { lost: true } : {}),
+      prof: profileKind(),
+      // 過程摘要
+      peak: r3(s.peak),
+      trough: r3(s.minPF),
+      depth: r3(depth),
+      gap: r3(s.minPF - trough.line), // 谷底 − 判定線（≤ 0 = 有打到線）
+      spPk: r3(spPk),
+      dur: Math.round(fs[fs.length - 1].t - t0),
+      // 觸發那一幀（沒響則谷底那一幀）的門檻
+      line: r3(key.line),
+      base: r3(key.base),
+      adj: r3(key.adj),
+      spHit: r3(key.spHit),
+      restY: r3(key.restY),
+      vis: r3(key.vis),
+      // 完整過程：相對起點的毫秒、PF、單幀手速、判定線（提膝補償會讓線在過程中移動）
+      tr: {
+        dt: fs.map((f) => Math.round(f.t - t0)),
+        pf: fs.map((f) => r3(f.pf)),
+        sp: fs.map((f) => r3(f.sp)),
+        line: fs.map((f) => r3(f.line)),
+      },
+    });
+  }
+
+  function feedHand(side, h, t, vis) {
+    const s = hand[side];
+    if (!h || h.pf == null) {
+      if (s) emitHand(side, s, true);
+      hand[side] = null;
+      return;
+    }
+    const f = { t, pf: h.pf, sp: h.sp, spPk: h.spPk, line: h.line, base: h.base, adj: h.adj, spHit: h.spHit, cool: h.cool, arm: h.arm, hit: h.hit, lastHitMs: h.lastHitMs, restY: h.restY, vis };
+    if (!s) {
+      hand[side] = { ...newHand(f), hitAt: f.hit ? 0 : -1 };
+      return;
+    }
+    // 同一段裡又觸發一次（手沒抬起超過 REVERSAL 就再打）：前一下先收尾，這一幀起算新的一下
+    if (f.hit && s.hitAt >= 0) {
+      emitHand(side, s, false);
+      hand[side] = { ...newHand(f), hitAt: 0 };
+      return;
+    }
+    const descended = s.hitAt >= 0 || s.peak - s.minPF >= TRACE_TUNING.HAND_MIN_DEPTH;
+    // 這一下結束：已經下擊過，且從谷底回升超過 REVERSAL
+    if (descended && f.pf > s.minPF + TRACE_TUNING.HAND_REVERSAL && !f.hit) {
+      s.frames.push(f); // 回升那一幀也畫進過程（看得到手從谷底彈起）；谷底、觸發幀不受影響
+      emitHand(side, s, false);
+      hand[side] = newHand(f);
+      return;
+    }
+    // 還沒真的下擊、PF 又創新高 → 手還在往上抬，從這裡重新起算
+    if (!descended && f.pf > s.peak) {
+      hand[side] = newHand(f);
+      return;
+    }
+    s.frames.push(f);
+    const i = s.frames.length - 1;
+    if (f.pf < s.minPF) {
+      s.minPF = f.pf;
+      s.minAt = i;
+    }
+    if (f.hit && s.hitAt < 0) s.hitAt = i;
+    if (s.frames.length > TRACE_TUNING.MAX_FRAMES) {
+      // 留最後這些幀；起點 PF（peak）已記在 s.peak，不受影響
+      const drop = s.frames.length - TRACE_TUNING.MAX_FRAMES;
+      s.frames.splice(0, drop);
+      s.minAt = Math.max(0, s.minAt - drop);
+      if (s.hitAt >= 0) s.hitAt = Math.max(0, s.hitAt - drop);
+      if (s.minAt === 0 && s.frames[0].pf !== s.minPF) {
+        // 谷底被切掉（極少見：過程很長）→ 重新找
+        let m = 0;
+        s.frames.forEach((x, j) => x.pf < s.frames[m].pf && (m = j));
+        s.minAt = m;
+        s.minPF = s.frames[m].pf;
+      }
+    }
+  }
+
+  // ─── 膝 ─────────────────────────────────────────────────────────────
+
+  function kneeBlock(f) {
+    if (f.mask) return "masked";
+    if (f.t - f.lastHitMs < f.thr.cooldownMs) return "cooldown";
+    if (f.dy < f.thr.windowDropHit) return "drop";
+    if (f.dy < f.thr.windowDropStrongHit && f.pk < f.thr.peakSpeedHit) return "speed";
+    if (f.xy > f.thr.maxXyRatio) return "xy";
+    if (f.dfr < f.thr.downFrameRatioHit) return "dfr";
+    if (!f.arm) return "unarmed";
+    return null;
+  }
+
+  function emitKnee(side, s, lost) {
+    const fs = s.frames;
+    const hitAt = fs.findIndex((f) => f.hit);
+    let maxAt = 0;
+    fs.forEach((f, j) => f.dy > fs[maxAt].dy && (maxAt = j));
+    const key = fs[hitAt >= 0 ? hitAt : maxAt];
+    const t0 = fs[0].t;
+    const thr = key.thr;
+    onStrike({
+      type: "knee",
+      side: SIDE_TAG[side],
+      t: Math.round(key.t),
+      hit: hitAt >= 0,
+      ...(hitAt < 0 ? { reason: kneeBlock(fs[maxAt]) ?? "drop" } : {}),
+      ...(lost ? { lost: true } : {}),
+      prof: profileKind(),
+      dy: r3(fs[maxAt].dy),
+      pk: r3(Math.max(...fs.map((f) => f.pk))),
+      xy: r3(key.xy),
+      dfr: r3(key.dfr),
+      masked: fs.some((f) => f.mask),
+      dur: Math.round(fs[fs.length - 1].t - t0),
+      dropHit: r3(thr.windowDropHit),
+      dropRel: r3(thr.windowDropRelease),
+      dropStr: r3(thr.windowDropStrongHit),
+      pkHit: r3(thr.peakSpeedHit),
+      xyMax: r3(thr.maxXyRatio),
+      dfrHit: r3(thr.downFrameRatioHit),
+      scale: r3(key.scale),
+      vis: r3(key.vis),
+      tr: {
+        dt: fs.map((f) => Math.round(f.t - t0)),
+        dy: fs.map((f) => r3(f.dy)),
+        pk: fs.map((f) => r3(f.pk)),
+      },
+    });
+  }
+
+  function feedKnee(side, k, t, frame) {
+    const s = knee[side];
+    if (!frame.kOn || !k || !k.thr) {
+      if (s) emitKnee(side, s, true);
+      knee[side] = null;
+      return;
+    }
+    const f = { t, dy: k.dy, pk: k.pk, xy: k.xy, dfr: k.dfr, arm: k.arm, mask: k.mask, hit: k.hit, thr: k.thr, lastHitMs: k.lastHitMs, scale: frame.scale, vis: frame.vis };
+    const on = f.hit || f.dy >= TRACE_TUNING.KNEE_NEAR_RATIO * k.thr.windowDropHit;
+    if (!s) {
+      if (on) knee[side] = { frames: [f] };
+      return;
+    }
+    if (!on && f.dy <= k.thr.windowDropRelease) {
+      emitKnee(side, s, false);
+      knee[side] = null;
+      return;
+    }
+    s.frames.push(f);
+    if (s.frames.length > TRACE_TUNING.MAX_FRAMES) s.frames.shift();
+  }
+
+  return {
+    /** 每幀呼叫（main.js onFrame）；讀上一幀 poseLoop 寫的 state.detectFrame */
+    feed() {
+      const d = state.detectFrame;
+      if (!d || d.t === lastT) return;
+      lastT = d.t;
+      for (const side of SIDES) {
+        feedHand(side, d.hand[side], d.t, d.vis);
+        feedKnee(side, d.knee[side], d.t, d);
+      }
+    },
+
+    /** 收掉進行中的過程（關鏡頭、換玩家）：有下擊深度或已觸發的照記，標 lost */
+    flush() {
+      for (const side of SIDES) {
+        if (hand[side]) emitHand(side, hand[side], true);
+        if (knee[side]) emitKnee(side, knee[side], true);
+        hand[side] = null;
+        knee[side] = null;
+      }
+      lastT = null;
+    },
+
+    /**
+     * 目前的動態門檻（門檻調整事件附上；未校準為 null）。
+     * 直接讀 state 的 profile 與 visibilityThreshold（不是 detectFrame：那是上一幀的，門檻剛改時還沒更新）。
+     * line = PF_HIT + 寬容量 + 最近一幀的提膝補償（補償每幀變，這只是參考值）。
+     */
+    thresholds() {
+      const profile = state.calibrationProfile;
+      if (!profile) return null;
+      const h = (side) => {
+        const p = getZoneParams(profile, side, "front");
+        if (!p) return null;
+        const adj = state.detectFrame?.hand?.[side]?.adj ?? 0;
+        return { base: r3(p.PF_HIT), line: r3(p.PF_HIT + TUNING.PF_HIT_SLACK + adj), spHit: r3(p.SPEED_HIT * TUNING.SPEED_HIT_SCALE) };
+      };
+      const k = (side) => {
+        const t = getKneeThresholds(profile, side);
+        return { dropHit: r3(t.windowDropHit), dropRel: r3(t.windowDropRelease), dropStr: r3(t.windowDropStrongHit) };
+      };
+      return {
+        prof: profileKind(),
+        vis: r3(state.visibilityThreshold),
+        hand: { L: h("left"), R: h("right") },
+        knee: { L: k("left"), R: k("right") },
+      };
+    },
+  };
+}

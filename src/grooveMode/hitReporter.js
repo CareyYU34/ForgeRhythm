@@ -30,11 +30,24 @@
  *   {"session","event":"table","app","grooves":{id:{unit,steps,special}},"fills":{...}}   每個頁面一次
  *   {"session","event":"log_start","log","reason","app"}
  *   {"session","event":"hits","log","confirmed","hits":[{seq,t,g,kind,step,beats,seg,reset,src,pre?}]}
- *   {"session","event":"log_end","log","reason","hits","dur"}
+ *   {"session","event":"strikes","log","strikes":[{t, type:"hand"|"knee", side, hit, reason?, …}]}
+ *   {"session","event":"adapt","log","adapts":[{t, source, level, text, thr, before?}]}
+ *   {"session","event":"log_end","log","reason","hits","strikes","dur"}
  *
  *   g/kind/step：這一擊屬於哪段譜（groove id 或 fill id）、第幾擊（不含自動音）。
  *   beats：這一擊到下一擊的拍數（含自動音）。seg：新一段 groove 的第一擊。
  *   reset：閒置歸零後的第一擊（log 的第一擊不標）。src：L／R 手，LK／RK 膝蓋。
+ *
+ * ═══ 打擊過程（strikes）與門檻調整（adapt）═══
+ *
+ * 給「調 poseEngine 動態門檻」用，欄位見 poseEngine/strikeTracer.js：
+ *   strikes：每一下打擊的過程，有響的、沒響的都記（沒響附 reason），附當時的動態門檻與
+ *            PF／手速（膝：下落量）軌跡 tr。t 是過程中觸發（沒響則谷底／下落最大）那一幀，
+ *            相對 log 開始，與 hits 的 t 同一時間軸（同側、時間最近的那一擊就是它）。
+ *   adapt：  adaptiveMonitor／校準改了門檻時的那一行訊息＋改完後的門檻快照 thr。
+ *            log 開始前發生的（冷啟動、校準）收最近 ADAPT_BEFORE 筆，開始時補送，標 before、t 為負。
+ * 一筆 log 從第一擊「或第一下沒響的下擊」開始（整段都打不響也要看得到），
+ * 所以 log 的第一個事件不一定是 hits。
  *
  * ═══ 確認 ═══
  *
@@ -73,7 +86,7 @@ export const REPORT_TUNING = {
   /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.4.27",
+  APP_VERSION: "0.4.28",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
@@ -90,6 +103,12 @@ export const REPORT_TUNING = {
   MAX_SHOTS: 20,
   /** 截圖上傳失敗後多久重試（ms） */
   SHOT_RETRY_MS: 5000,
+  /** 打擊過程每幾筆送一批（一筆含軌跡，約 300–500 bytes） */
+  FLUSH_STRIKES: 24,
+  /** 一個 strikes 事件最多幾筆 */
+  MAX_STRIKES_PER_EVENT: 100,
+  /** log 開始前的門檻調整最多留幾筆（開始時補送） */
+  ADAPT_BEFORE: 20,
 };
 
 const uuid = () =>
@@ -141,8 +160,11 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
   let shotWarned = false;
   let shotRetryTimer = null;
   let tableSent = false;
-  /** 目前這筆 log：{ id, reason, t0, seq, confirmed, pre: [], batch: [] }；t0 = null 表示還沒有打擊 */
+  /** 目前這筆 log：{ id, reason, t0, seq, confirmed, pre: [], batch: [], strikes: [], nStrikes }；t0 = null 表示還沒開始記 */
   let log = null;
+  /** log 開始前的門檻調整（絕對時間 ms），開始時補送 */
+  let adaptBefore = [];
+  const newLog = (reason) => ({ id: uuid(), reason, t0: null, seq: 0, confirmed: false, pre: [], batch: [], strikes: [], nStrikes: 0 });
   /** 待送的事件（已序列化成一行 JSON） */
   let queue = [];
   let flushTimer = null;
@@ -170,11 +192,40 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
     }
   }
 
-  /** 已確認的打擊排進佇列 */
+  /** 已確認的打擊、打擊過程排進佇列 */
   function flushBatch() {
-    if (!log || !log.batch.length) return;
-    enqueueHits(true, log.batch);
-    log.batch = [];
+    if (!log) return;
+    if (log.batch.length) {
+      enqueueHits(true, log.batch);
+      log.batch = [];
+    }
+    for (let i = 0; i < log.strikes.length; i += REPORT_TUNING.MAX_STRIKES_PER_EVENT) {
+      enqueue({ event: "strikes", log: log.id, strikes: log.strikes.slice(i, i + REPORT_TUNING.MAX_STRIKES_PER_EVENT) });
+    }
+    log.strikes = [];
+  }
+
+  /**
+   * 這筆 log 還沒開始記 → 現在開始（場域模式才開始，見檔頭）。
+   * @returns {boolean} 這筆 log 是否正在記
+   */
+  function ensureStarted(nowMs) {
+    if (!log) log = newLog("initial"); // 還沒選人就打（理論上不會：沒鎖定玩家就沒有骨架）→ 照樣開一筆
+    if (log.t0 !== null) return true;
+    if (!isEnabled()) return false;
+    log.t0 = nowMs;
+    if (!tableSent) {
+      tableSent = true;
+      enqueue({ event: "table", app: REPORT_TUNING.APP_VERSION, grooves: tableOf(GROOVES), fills: tableOf(FILLS) });
+    }
+    enqueue({ event: "log_start", log: log.id, reason: log.reason, app: REPORT_TUNING.APP_VERSION });
+    if (adaptBefore.length) {
+      enqueue({ event: "adapt", log: log.id, adapts: adaptBefore.map((a) => ({ ...a, t: round1(a.t - nowMs), before: true })) });
+      adaptBefore = [];
+    }
+    shoot("first", 0);
+    sendShots();
+    return true;
   }
 
   /** POST 一個 body；回應不是 2xx 就丟錯 */
@@ -316,7 +367,7 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       // 到結束都沒確認：確認前存的那些照送，標 confirmed: false
       if (log.pre.length) enqueueHits(false, log.pre);
       flushBatch();
-      enqueue({ event: "log_end", log: log.id, reason, hits: log.seq, dur: Math.round(nowMs - log.t0) });
+      enqueue({ event: "log_end", log: log.id, reason, hits: log.seq, strikes: log.nStrikes, dur: Math.round(nowMs - log.t0) });
     }
     log = null;
   }
@@ -329,7 +380,7 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
     startLog(reason) {
       endLog("player_select");
       sendShots();
-      log = { id: uuid(), reason, t0: null, seq: 0, confirmed: false, pre: [], batch: [] };
+      log = newLog(reason);
       send();
     },
 
@@ -339,20 +390,8 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
      * @param {boolean} confirmed  手速已量完（tempoTracker 不是 measuring）
      */
     recordHit(hit, confirmed, nowMs = performance.now()) {
-      // 還沒選人就打（理論上不會：沒鎖定玩家就沒有骨架）→ 照樣開一筆
-      if (!log) log = { id: uuid(), reason: "initial", t0: null, seq: 0, confirmed: false, pre: [], batch: [] };
-      if (log.t0 === null) {
-        // 不是場域模式：這一擊不記（t0 留 null，下一擊再問；整筆沒記到就什麼都不送）
-        if (!isEnabled()) return;
-        log.t0 = nowMs;
-        if (!tableSent) {
-          tableSent = true;
-          enqueue({ event: "table", app: REPORT_TUNING.APP_VERSION, grooves: tableOf(GROOVES), fills: tableOf(FILLS) });
-        }
-        enqueue({ event: "log_start", log: log.id, reason: log.reason, app: REPORT_TUNING.APP_VERSION });
-        shoot("first", 0);
-        sendShots();
-      }
+      // 不是場域模式：這一擊不記（t0 留 null，下一擊再問；整筆沒記到就什麼都不送）
+      if (!ensureStarted(nowMs)) return;
       const seq = log.seq++;
       const rec = { seq, t: round1(nowMs - log.t0), ...hit, reset: hit.reset && seq > 0 };
       if (rec.reset) {
@@ -376,6 +415,36 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       } else {
         scheduleFlush();
       }
+    },
+
+    /**
+     * 一下打擊的過程（strikeTracer 呼叫，有響沒響都有）。rec.t 是 performance.now() ms，這裡換成相對 log。
+     * 節奏循環以外（對應打法、歌曲中）不記：main.js 只在節奏循環時呼叫。
+     */
+    recordStrike(rec) {
+      if (!ensureStarted(rec.t)) return;
+      log.strikes.push({ ...rec, t: round1(rec.t - log.t0) });
+      log.nStrikes++;
+      if (log.strikes.length >= REPORT_TUNING.FLUSH_STRIKES) {
+        flushBatch();
+        send();
+      } else {
+        scheduleFlush();
+      }
+    },
+
+    /**
+     * 門檻調整（adaptiveMonitor／校準的 perfLog.log，見 main.js）。
+     * @param {{ source: string, level: string, text: string, thr: Object|null }} a
+     */
+    recordAdapt(a, nowMs = performance.now()) {
+      if (!log || log.t0 === null) {
+        adaptBefore.push({ ...a, t: nowMs });
+        if (adaptBefore.length > REPORT_TUNING.ADAPT_BEFORE) adaptBefore.shift();
+        return;
+      }
+      enqueue({ event: "adapt", log: log.id, adapts: [{ ...a, t: round1(nowMs - log.t0) }] });
+      scheduleFlush();
     },
 
     /**

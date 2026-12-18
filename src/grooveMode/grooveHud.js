@@ -4,7 +4,7 @@
  * 職責：節奏循環的「畫面模塊」—— 疊在鏡頭畫面上的一張 canvas（#grooveHud，在影片之上、
  * 骨架 canvas 之下，所以骨架永遠畫在最上面）。三個模塊各自可在設定面板即時開關：
  *
- *   ① kit     鼓組：骨架兩側隨機擺幾件鈸／鼓（只是氣氛，不是一個聲音一個鼓件）。
+ *   ① kit     鼓組：骨架兩側各兩片鈸、兩顆鼓（只是氣氛，不是一個聲音一個鼓件）。
  *             鈸類的音 → 隨機一片鈸亮起、晃動；鼓類 → 隨機一顆鼓亮起；大鼓 → 腳下地面一圈光波。
  *             每次閒置歸零後重新隨機一組（左右對稱，大小些微變化）。
  *   ② track   挑戰軌道：過門（畫面上叫「挑戰」）前一小節從底部出現，畫「過門所在那一小節
@@ -55,6 +55,8 @@ const BURST_MS = 12000;
 const HISTORY_MAX = 64;
 /** 骨架位置的平滑（每幀往目標移動的比例） */
 const BODY_EMA = 0.3;
+/** 骨架暫時看不到時鼓組留在原位的時間（ms），後半段淡出 */
+const KIT_HOLD_MS = 1500;
 
 const FONT = '"Segoe UI","Microsoft JhengHei",system-ui,sans-serif';
 const GOLD = PALETTE.crash;
@@ -86,13 +88,6 @@ const PRAISE = ["好！", "讚！", "漂亮！"];
 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const rand = (a, b) => a + Math.random() * (b - a);
-const shuffle = (a) => {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
 const easeOutBack = (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2;
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
@@ -113,10 +108,14 @@ const toNames = (notes) =>
 export function createGrooveHud({ canvas, shakeEl, getBody }) {
   const ctx = canvas.getContext("2d");
   let W = 0, H = 0;
+  /** 介面縮放：以約 1130×640 的畫面為 1（原本的設計尺寸），大螢幕依短邊比例放大（最多 3 倍），小畫面不縮。
+   *  鼓組跟著骨架大小走，不用這個；軌道、能量條、字、特效的固定像素都乘上 u。 */
+  let u = 1;
   new ResizeObserver(() => {
     const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     W = r.width;
     H = r.height;
+    u = Math.max(1, Math.min(3, W / 1130, H / 640));
     canvas.width = Math.round(W * d);
     canvas.height = Math.round(H * d);
   }).observe(canvas);
@@ -146,12 +145,13 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   const bursting = (now) => modules.energy && now - burstT < BURST_MS;
 
   // ═══ 鼓組 ═══
-  let kit = [], kickHit = null, kitQueue = [], body = null;
+  let kit = [], kickHit = null, kitQueue = [], body = null, bodySeenT = -1e9;
 
-  /** 左右對稱擺：先挑要用的位置（右側座標，單位 = 骨架高 S），兩邊各放一件 */
+  /** 左右對稱擺：每個位置都放（右側座標，單位 = 骨架高 S），兩邊各一件；隨機的只有大小與傾斜。
+   *  （原本隨機只放其中一兩件，畫面上看起來像缺了鼓） */
   function buildKit() {
-    const cymSlots = shuffle([{ x: 0.46, y: 0.12 }, { x: 0.58, y: 0.34 }]).slice(0, Math.random() < 0.5 ? 1 : 2);
-    const drumSlots = shuffle([{ x: 0.45, y: 0.6 }, { x: 0.52, y: 0.86 }]).slice(0, Math.random() < 0.5 ? 1 : 2);
+    const cymSlots = [{ x: 0.46, y: 0.12 }, { x: 0.58, y: 0.34 }];
+    const drumSlots = [{ x: 0.45, y: 0.6 }, { x: 0.52, y: 0.86 }];
     const cr = rand(0.08, 0.1), dr = rand(0.065, 0.08), tilt = rand(0.04, 0.12);
     kit = [];
     for (const sgn of [-1, 1]) {
@@ -369,11 +369,11 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     pops.length = 0;
     pops.push({
       text: streak >= 3 ? `連續 ${streak} 下！` : PRAISE[Math.floor(Math.random() * PRAISE.length)],
-      x: T.x + T.w - 110,
-      y: T.y0 - 26,
+      x: T.x + T.w - 110 * u,
+      y: T.y0 - 26 * u,
       t: performance.now(),
       dur: 700,
-      size: Math.max(22, Math.min(30, W * 0.03)),
+      size: Math.max(22, Math.min(30 * u, W * 0.03)),
       color: OK_HEX,
     });
   }
@@ -394,7 +394,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       y: T.y0 + T.h * 0.5,
       t: performance.now(),
       dur: 1400,
-      size: Math.max(28, Math.min(46, W * 0.044)),
+      size: Math.max(28, Math.min(46 * u, W * 0.044)),
       color: GOLD_HEX,
     });
   }
@@ -406,20 +406,20 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     if (energy >= 100) {
       burstT = now;
       shake(500, 16);
-      rings.push({ x: W / 2, y: H * 0.42, r0: 20, r1: Math.max(W, H) * 0.8, w: 18, col: GOLD_HEX, t: now, dur: 900 });
+      rings.push({ x: W / 2, y: H * 0.42, r0: 20 * u, r1: Math.max(W, H) * 0.8, w: 18 * u, col: GOLD_HEX, t: now, dur: 900 });
     }
   }
 
   function shake(ms, amp) {
     shakeUntil = performance.now() + ms;
-    shakeAmp = amp;
+    shakeAmp = amp * u;
   }
 
   // ═══ 畫面 ═══
 
   /** 底部軌道（同歌曲模式 .song-block：寬 min(92%,1040px)、離底 4%） */
   function trackBox() {
-    const w = Math.min(W * 0.92, 1040), h = Math.min(132, H * 0.26), x = (W - w) / 2, y0 = H - H * 0.04 - h;
+    const w = Math.min(W * 0.92, 1040 * u), h = Math.min(132 * u, H * 0.26), x = (W - w) / 2, y0 = H - H * 0.04 - h;
     return { x, w, h, y0, y: y0 + h / 2, lineX: x + w / 2 };
   }
 
@@ -441,12 +441,12 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     const T = trackBox(), col = colOf(h.notes), big = land || h.notes.some((n) => n.name === "crash");
     const now = performance.now();
     lineFlash = now;
-    burst(T.lineX, T.y, col, ok ? 22 : 8, ok ? 420 : 220, ok ? 5 : 3.5);
-    if (ok) burst(T.lineX, T.y, "#ffffff", 6, 300, 3);
-    rings.push({ x: T.lineX, y: T.y, r0: 18, r1: ok ? 70 : 40, w: ok ? 6 : 3, col, t: now, dur: 380 });
+    burst(T.lineX, T.y, col, ok ? 22 : 8, (ok ? 420 : 220) * u, (ok ? 5 : 3.5) * u);
+    if (ok) burst(T.lineX, T.y, "#ffffff", 6, 300 * u, 3 * u);
+    rings.push({ x: T.lineX, y: T.y, r0: 18 * u, r1: (ok ? 70 : 40) * u, w: (ok ? 6 : 3) * u, col, t: now, dur: 380 });
     if (big) {
-      burst(T.lineX, T.y, GOLD_HEX, 46, 620, 6);
-      rings.push({ x: T.lineX, y: T.y, r0: 30, r1: T.h * 0.75, w: 6, col: GOLD_HEX, t: now, dur: 650 });
+      burst(T.lineX, T.y, GOLD_HEX, 46, 620 * u, 6 * u);
+      rings.push({ x: T.lineX, y: T.y, r0: 30 * u, r1: T.h * 0.75, w: 6 * u, col: GOLD_HEX, t: now, dur: 650 });
       shake(260, 9);
     }
   }
@@ -461,7 +461,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
         parts.splice(i, 1);
         continue;
       }
-      if (!q.up) q.vy += 900 * dt;
+      if (!q.up) q.vy += 900 * u * dt;
       q.x += q.vx * dt;
       q.y += q.vy * dt;
       ctx.fillStyle = q.col;
@@ -487,12 +487,14 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   }
 
   /** 骨架位置（畫面 px）：中心 x、骨架頂端 y、骨架高 S（比例同示範：肩在 0.3S、髖在 0.62S、肩寬 0.26S） */
-  function updateBody() {
+  function updateBody(now) {
     const b = getBody?.();
     if (!b) {
-      body = null;
+      // 肩膀偶爾一兩幀看不到（低頭、手擋住）不要整組消失：沿用上次位置 KIT_HOLD_MS，最後一段淡出
+      if (body && now - bodySeenT > KIT_HOLD_MS) body = null;
       return;
     }
+    bodySeenT = now;
     const sx = (b.ls.x + b.rs.x) / 2, sy = (b.ls.y + b.rs.y) / 2;
     let S = Math.hypot(b.ls.x - b.rs.x, b.ls.y - b.rs.y) / 0.26;
     if (b.lh && b.rh) {
@@ -503,6 +505,69 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     body = body ? { cx: body.cx + (target.cx - body.cx) * BODY_EMA, top: body.top + (target.top - body.top) * BODY_EMA, S: body.S + (target.S - body.S) * BODY_EMA } : target;
   }
 
+  /**
+   * 鼓組實際畫的位置（畫面 px）。理想位置跟著骨架（cx ± x·S、top + y·S），但玩家離鏡頭近（半身、S 很大）
+   * 或站在畫面邊時理想位置會跑出畫面（看起來像少了幾件），所以收進可畫範圍：
+   *   · 尺寸：鼓件大小用 k = min(S, 畫面放得下整組的大小)，不跟著過大的 S 一起變大
+   *   · 垂直：整組一起平移進範圍；放不下才整組等比壓扁（鼓件跟著縮），上下順序不變
+   *   · 水平：每件各自夾在左右邊界內（貼邊時可能蓋到身體，但不會不見）
+   * 範圍避開右側能量條與底部挑戰軌道的位置（模塊開著時；軌道沒出現時也讓出來，免得軌道一出現就蓋掉鼓）。
+   */
+  function kitLayout() {
+    const { cx, top, S } = body;
+    const m = 12 * u;
+    const xMin = m, xMax = W - m - (modules.energy ? 64 * u : 0);
+    const yMin = m, yMax = (modules.track ? trackBox().y0 : H) - m;
+    const k = Math.max(1, Math.min(S, (xMax - xMin) / 1.4, (yMax - yMin) / 0.9));
+    // 鈸：橢圓會傾斜晃動，上下各約 0.6r；鼓：鼓面在上 0.3r、鼓身往下到 r
+    const ext = (d, r) => (d.type === "cym" ? [0.6 * r, 0.6 * r] : [0.3 * r + 3, r]);
+    const pieces = kit.map((d) => ({ d, x: cx + d.x * S, y: top + d.y * S, r: d.r * k }));
+    if (pieces.length) {
+      let lo = Infinity, hi = -Infinity;
+      for (const p of pieces) {
+        const [a, b] = ext(p.d, p.r);
+        lo = Math.min(lo, p.y - a);
+        hi = Math.max(hi, p.y + b);
+      }
+      if (hi - lo <= yMax - yMin) {
+        const dy = lo < yMin ? yMin - lo : hi > yMax ? yMax - hi : 0;
+        for (const p of pieces) p.y += dy;
+      } else {
+        // 放不下：只壓縮各件之間的間距（鼓件大小不變）；連最大一件的上下都放不下才把鼓件縮小
+        let a = 0, b = 0, cLo = Infinity, cHi = -Infinity;
+        const measure = () => {
+          a = b = 0;
+          for (const p of pieces) {
+            const [t, d] = ext(p.d, p.r);
+            a = Math.max(a, t);
+            b = Math.max(b, d);
+          }
+        };
+        measure();
+        if (a + b > yMax - yMin) {
+          const g = (yMax - yMin) / (a + b);
+          for (const p of pieces) p.r *= g;
+          measure();
+        }
+        for (const p of pieces) {
+          cLo = Math.min(cLo, p.y);
+          cHi = Math.max(cHi, p.y);
+        }
+        const room = Math.max(0, yMax - b - (yMin + a));
+        for (const p of pieces) p.y = yMin + a + (cHi > cLo ? ((p.y - cLo) / (cHi - cLo)) * room : room / 2);
+      }
+      for (const p of pieces) p.x = Math.max(xMin + p.r, Math.min(xMax - p.r, p.x));
+    }
+    const rx = Math.min(0.3 * k, (xMax - xMin) / 2), ry = 0.035 * k;
+    const kick = {
+      x: Math.max(xMin + rx, Math.min(xMax - rx, cx)),
+      y: Math.max(yMin + ry, Math.min(top + 1.03 * S, yMax - ry)),
+      rx,
+      ry,
+    };
+    return { k, pieces, kick };
+  }
+
   function drawKit(now) {
     for (let i = kitQueue.length - 1; i >= 0; i--) {
       if (kitQueue[i].at <= now) {
@@ -511,18 +576,20 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       }
     }
     if (!body || body.S < 20) return;
-    const { cx, top, S } = body;
-    const lw = Math.max(1.2, S * 0.0045);
+    const L = kitLayout();
+    const lw = Math.max(1.2, L.k * 0.0045);
     ctx.save();
+    const gone = now - bodySeenT - KIT_HOLD_MS / 2;
+    if (gone > 0) ctx.globalAlpha = Math.max(0, 1 - gone / (KIT_HOLD_MS / 2));
     ctx.lineJoin = ctx.lineCap = "round";
     // 大鼓：腳下地面一圈光波（腳在畫面外時貼著畫面下緣）
     {
-      const x = cx, y = Math.min(top + 1.03 * S, H - S * 0.05);
+      const { x, y, rx, ry } = L.kick;
       const age = kickHit ? (now - kickHit.t) / 1000 : 9, fl = Math.max(0, 1 - age / 0.35) * (kickHit ? kickHit.v : 0);
       ctx.lineWidth = lw;
       ctx.strokeStyle = rgba(KIT_LINE, 0.18);
       ctx.beginPath();
-      ctx.ellipse(x, y, S * 0.3, S * 0.035, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
       if (fl > 0) {
         const k = 1 + 0.6 * (1 - fl);
@@ -531,14 +598,13 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
         ctx.strokeStyle = rgba(GOLD, 0.8 * fl);
         ctx.lineWidth = lw * 2;
         ctx.beginPath();
-        ctx.ellipse(x, y, S * 0.3 * k, S * 0.035 * k, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, y, rx * k, ry * k, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
       }
     }
-    for (const d of kit) {
+    for (const { d, x, y, r } of L.pieces) {
       const age = d.hit ? (now - d.hit.t) / 1000 : 9, fl = Math.max(0, 1 - age / 0.22) * (d.hit ? d.hit.v : 0);
-      const x = cx + d.x * S, y = top + d.y * S, r = d.r * S;
       const hot = d.type === "cym" ? GOLD : [255, 255, 255];
       const base = goldK > 0 ? KIT_LINE.map((v, i) => Math.round(v + (GOLD[i] - v) * goldK)) : KIT_LINE;
       const c = base.map((v, i) => Math.round(v + (hot[i] - v) * fl));
@@ -568,14 +634,15 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
           ctx.fillStyle = rgba(c, 0.25 * fl);
           ctx.fill();
         }
-        ctx.globalAlpha = 0.6;
+        const a0 = ctx.globalAlpha;
+        ctx.globalAlpha = a0 * 0.6;
         ctx.beginPath();
         ctx.moveTo(x - r, y);
         ctx.lineTo(x - r, y + h);
         ctx.ellipse(x, y + h, r, ry, 0, Math.PI, 0, true);
         ctx.lineTo(x + r, y);
         ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = a0;
       }
     }
     ctx.restore();
@@ -584,25 +651,25 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   function drawTrack(now, w, alpha) {
     const T0 = trackBox(), p = T0.w * GAP_RATIO * gapDensity, anchor = seq[cur].pos, tn = tNext(now);
     // 進場：從下面彈上來＋一下白光
-    const it = Math.min(1, (now - introT) / 380), slide = (1 - easeOutBack(it)) * 70;
+    const it = Math.min(1, (now - introT) / 380), slide = (1 - easeOutBack(it)) * 70 * u;
     const T = { ...T0, y0: T0.y0 + slide, y: T0.y + slide };
     const xOf = (pos) => T.lineX + ((tn - now) / mpb + (pos - anchor)) * p;
     const last = seq[w.fillTo];
     const pn = posNow(now), beatPulse = Math.max(0, 1 - (pn - Math.floor(pn + 1e-6)) / 0.4);
-    const small = Math.max(13, Math.min(16, H * 0.022));
+    const small = Math.max(13, Math.min(16 * u, H * 0.022));
     ctx.save();
     ctx.globalAlpha = alpha;
     // 外框：跟著拍子發光
-    rrect(T.x, T.y0, T.w, T.h, 10);
+    rrect(T.x, T.y0, T.w, T.h, 10 * u);
     ctx.fillStyle = "rgba(0,0,0,.6)";
     ctx.fill();
     ctx.shadowColor = GOLD_HEX;
     ctx.shadowBlur = 10 + 16 * beatPulse;
     ctx.strokeStyle = `rgba(255,210,87,${0.35 + 0.45 * beatPulse})`;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * u;
     ctx.stroke();
     ctx.shadowBlur = 0;
-    rrect(T.x, T.y0, T.w, T.h, 10);
+    rrect(T.x, T.y0, T.w, T.h, 10 * u);
     ctx.clip();
     // 過門那一段底色
     const x0 = xOf(w.fillPos), x1 = xOf(last.pos + last.beats);
@@ -618,20 +685,20 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       if (x < T.x || x > T.x + T.w) continue;
       const bar = Math.abs(((q - b0) % BAR_BEATS + BAR_BEATS) % BAR_BEATS) < 1e-6;
       ctx.fillStyle = bar ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.1)";
-      ctx.fillRect(x - (bar ? 1 : 0.5), T.y0, bar ? 2 : 1, T.h);
+      ctx.fillRect(x - (bar ? 1 : 0.5) * u, T.y0, (bar ? 2 : 1) * u, T.h);
     }
     ctx.font = `800 ${small}px ${FONT}`;
     ctx.fillStyle = GOLD_HEX;
-    ctx.fillText(TERM, Math.max(x0 + 8, T.x + 8), T.y0 + small + 6);
+    ctx.fillText(TERM, Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
     // 已打的：跟上的留綠點，沒跟上的留淡白點
     const fromPos = seq[w.from].pos, landPos = seq[w.landing].pos;
     for (const m of marks) {
       if (m.pos < fromPos - 1e-6 || m.pos > landPos + 1e-6) continue;
       const x = T.lineX + ((m.time - now) / mpb) * p;
-      if (x < T.x - 20) continue;
+      if (x < T.x - 20 * u) continue;
       ctx.fillStyle = m.kind === "ok" ? OK_HEX : "rgba(255,255,255,.3)";
       ctx.beginPath();
-      ctx.arc(x, T.y, m.kind === "ok" ? 6 : 4, 0, Math.PI * 2);
+      ctx.arc(x, T.y, (m.kind === "ok" ? 6 : 4) * u, 0, Math.PI * 2);
       ctx.fill();
     }
     // 打擊線：每拍輕輕一跳，打下去閃一下；下一擊快到時染上它的顏色
@@ -642,12 +709,12 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.shadowColor = lc;
     ctx.shadowBlur = 12 + 20 * Math.max(near, fl);
     ctx.fillStyle = fl > 0 ? "#ffffff" : lc;
-    const lw = 3 + 3 * beatPulse + 8 * fl;
+    const lw = (3 + 3 * beatPulse + 8 * fl) * u;
     ctx.fillRect(T.lineX - lw / 2, T.y0, lw, T.h);
     ctx.shadowBlur = 0;
     // 打擊點：不放字，用直立的光柱 —— 光柱和打擊線疊在一起的那一刻就是打的時候。
     //   顏色 = 鼓；過門的光柱高、groove 的矮而淡；落點是貫穿整條軌道的最高光柱＋黃框。越接近越亮。
-    const laneH = T.h - 16;
+    const laneH = T.h - 16 * u;
     for (let i = w.landing; i >= Math.max(cur, w.from); i--) {
       const h = seq[i], x = xOf(h.pos);
       if (x > T.x + T.w + 40) continue;
@@ -657,13 +724,13 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       const e = easeOutBack(pop);
       if (e <= 0) continue;
       const hh = laneH * (land ? 1 : h.inFill ? (ghost ? 0.42 : 0.72) : 0.34) * e;
-      const bw = land ? 16 : h.inFill ? 12 : 7;
+      const bw = (land ? 16 : h.inFill ? 12 : 7) * u;
       ctx.globalAlpha = alpha * (h.inFill || land ? 0.75 + 0.25 * c : 0.55);
       if (!land) {
         for (const a of h.autos) {
           ctx.fillStyle = colOf(a.notes);
           ctx.beginPath();
-          ctx.arc(xOf(h.pos + a.off), T.y, 3.5, 0, Math.PI * 2);
+          ctx.arc(xOf(h.pos + a.off), T.y, 3.5 * u, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -675,18 +742,18 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       ctx.shadowBlur = 0;
       // 光柱中心一條白芯：對準打擊線用
       ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * c})`;
-      ctx.fillRect(x - 1, T.y - hh / 2 + bw / 2, 2, Math.max(0, hh - bw));
+      ctx.fillRect(x - u, T.y - hh / 2 + bw / 2, 2 * u, Math.max(0, hh - bw));
       if (h.notes.some((n) => n.flam)) {
         ctx.fillStyle = col;
-        rrect(x - bw - 7, T.y - hh * 0.25, 5, hh * 0.5, 2.5);
+        rrect(x - bw - 7 * u, T.y - hh * 0.25, 5 * u, hh * 0.5, 2.5 * u);
         ctx.fill();
       }
       if (land) {
         ctx.strokeStyle = GOLD_HEX;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2 * u;
         ctx.shadowColor = GOLD_HEX;
         ctx.shadowBlur = 10 + 8 * beatPulse;
-        rrect(x - bw / 2 - 6, T.y - hh / 2 - 2, bw + 12, hh + 4, (bw + 12) / 2);
+        rrect(x - bw / 2 - 6 * u, T.y - hh / 2 - 2 * u, bw + 12 * u, hh + 4 * u, (bw + 12 * u) / 2);
         ctx.stroke();
         ctx.shadowBlur = 0;
       }
@@ -697,21 +764,21 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       const iv = seq[cur - 1].beats * mpb, left = lastHitMs + iv - now;
       const prog = Math.max(0, Math.min(1, 1 - left / iv)), drop = prog * prog;
       const col = colOf(seq[cur].notes), nh = laneH * (cur === w.landing ? 1 : seq[cur].inFill ? 0.72 : 0.34);
-      const yTop = T.y0 + 4, yHit = T.y - nh / 2 - 4, yy = yTop + (yHit - yTop) * drop;
+      const yTop = T.y0 + 4 * u, yHit = T.y - nh / 2 - 4 * u, yy = yTop + (yHit - yTop) * drop;
       const wait = prog >= 1 ? 0.6 + 0.4 * Math.sin(now / 70) : 1;
       ctx.globalAlpha = alpha * (0.35 + 0.65 * prog) * wait;
       ctx.fillStyle = col;
       ctx.shadowColor = col;
       ctx.shadowBlur = 10;
       ctx.beginPath();
-      ctx.moveTo(T.lineX - 11, yy - 12);
-      ctx.lineTo(T.lineX + 11, yy - 12);
+      ctx.moveTo(T.lineX - 11 * u, yy - 12 * u);
+      ctx.lineTo(T.lineX + 11 * u, yy - 12 * u);
       ctx.lineTo(T.lineX, yy);
       ctx.closePath();
       ctx.fill();
       if (prog > 0.2 && prog < 1) {
         ctx.globalAlpha *= 0.35;
-        ctx.fillRect(T.lineX - 2, Math.max(yTop, yy - 12 - 26 * prog), 4, 26 * prog);
+        ctx.fillRect(T.lineX - 2 * u, Math.max(yTop, yy - (12 + 26 * prog) * u), 4 * u, 26 * prog * u);
       }
       ctx.shadowBlur = 0;
       ctx.globalAlpha = alpha;
@@ -726,7 +793,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     const bt = (now - introT) / 1100;
     if (bt < 1) {
       const e = bt < 0.25 ? easeOutBack(bt / 0.25) : 1, fade = bt > 0.7 ? 1 - (bt - 0.7) / 0.3 : 1;
-      const bx = T.x + T.w * (0.15 + 0.35 * Math.min(1, bt / 0.25)) + bt * 60;
+      const bx = T.x + T.w * (0.15 + 0.35 * Math.min(1, bt / 0.25)) + bt * 60 * u;
       ctx.globalAlpha = alpha * fade;
       ctx.font = `900 ${Math.max(1, Math.round(T.h * 0.34 * e))}px ${FONT}`;
       ctx.textAlign = "center";
@@ -749,7 +816,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     }
     if (!n) return;
     const T = trackBox(), tick = Math.min(1, (now - countT) / 250), k = 1 + 0.35 * (1 - easeOutBack(tick));
-    const word = Math.max(18, Math.min(26, H * 0.034)), num = Math.round(word * 1.7 * k);
+    const word = Math.max(18, Math.min(26 * u, H * 0.034)), num = Math.round(word * 1.7 * k);
     ctx.save();
     ctx.textBaseline = "alphabetic";
     ctx.shadowColor = "rgba(0,0,0,.85)";
@@ -758,13 +825,13 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     const ww = ctx.measureText(TERM).width;
     ctx.font = `900 ${num}px ${FONT}`;
     const nw = ctx.measureText(n).width;
-    const x = T.x + 110 - (ww + 10 + nw) / 2, y = T.y0 - 8;
+    const x = T.x + 110 * u - (ww + 10 * u + nw) / 2, y = T.y0 - 8 * u;
     ctx.font = `800 ${word}px ${FONT}`;
     ctx.fillStyle = GOLD_HEX;
     ctx.fillText(TERM, x, y);
     ctx.font = `900 ${num}px ${FONT}`;
     ctx.fillStyle = "#fff";
-    ctx.fillText(n, x + ww + 10, y);
+    ctx.fillText(n, x + ww + 10 * u, y);
     ctx.restore();
   }
 
@@ -815,7 +882,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.globalAlpha = 0.75 * fade;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `900 ${Math.max(1, Math.round(Math.min(W * 0.09, 96) * k))}px ${FONT}`;
+    ctx.font = `900 ${Math.max(1, Math.round(Math.min(W * 0.09, 96 * u) * k))}px ${FONT}`;
     ctx.shadowColor = "#ff8a1f";
     ctx.shadowBlur = 40;
     ctx.fillStyle = GOLD_HEX;
@@ -825,7 +892,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
 
   /** 能量條：畫面右側直立，由下往上填；集能量時亮一下，爆發中變計時器 */
   function drawEnergy(now, dt, isBurst) {
-    const bw = 14, x = W - bw - 22, y0 = Math.max(70, H * 0.16), bh = Math.max(120, H * 0.5), y1 = y0 + bh;
+    const bw = 28 * u, x = W - bw - 22 * u, y0 = Math.max(70 * u, H * 0.16), bh = Math.max(120, H * 0.5), y1 = y0 + bh;
     const target = isBurst ? 100 * (1 - (now - burstT) / BURST_MS) : energy;
     energyShown += (target - energyShown) * Math.min(1, dt * (isBurst ? 30 : 8));
     const fl = Math.max(0, 1 - (now - gainT) / 300);
@@ -834,10 +901,10 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.fillStyle = "rgba(0,0,0,.55)";
     ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.18)";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = u;
     ctx.stroke();
     ctx.fillStyle = "rgba(255,255,255,.18)";
-    for (let k = 1; k < 4; k++) ctx.fillRect(x - 4, y0 + (bh * k) / 4, 4, 1);
+    for (let k = 1; k < 4; k++) ctx.fillRect(x - 4 * u, y0 + (bh * k) / 4, 4 * u, u);
     const fh = Math.max(0, Math.min(1, energyShown / 100)) * bh;
     if (fh > 1) {
       const g = ctx.createLinearGradient(0, y1, 0, y0);
@@ -852,19 +919,19 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       }
       ctx.shadowColor = isBurst ? GOLD_HEX : OK_HEX;
       ctx.shadowBlur = 8 + 14 * fl + (isBurst || energyShown > 80 ? 8 + 6 * Math.sin(now / 120) : 0);
-      rrect(x, y1 - fh, bw, fh, bw / 2);
+      rrect(x, y1 - fh, bw, fh, Math.min(bw, fh) / 2);
       ctx.fillStyle = g;
       ctx.fill();
       ctx.shadowBlur = 0;
     }
-    ctx.font = `800 14px ${FONT}`;
+    ctx.font = `800 ${Math.round(14 * u)}px ${FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = isBurst ? GOLD_HEX : "rgba(255,255,255,.8)";
-    ctx.fillText(isBurst ? "爆發" : "能量", x + bw / 2, y0 - 12);
+    ctx.fillText(isBurst ? "爆發" : "能量", x + bw / 2, y0 - 12 * u);
     ctx.fillStyle = "rgba(255,255,255,.65)";
-    ctx.font = "700 13px ui-monospace,Consolas,monospace";
-    ctx.fillText(isBurst ? `${Math.ceil((BURST_MS - (now - burstT)) / 1000)}s` : `${Math.floor(energy)}%`, x + bw / 2, y1 + 20);
+    ctx.font = `700 ${Math.round(13 * u)}px ui-monospace,Consolas,monospace`;
+    ctx.fillText(isBurst ? `${Math.ceil((BURST_MS - (now - burstT)) / 1000)}s` : `${Math.floor(energy)}%`, x + bw / 2, y1 + 20 * u);
     ctx.restore();
   }
 
@@ -901,7 +968,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     if (modules.energy && now - burstT < 1300) burstTitle(now);
 
     if (modules.kit) {
-      updateBody();
+      updateBody(now);
       drawKit(now);
     }
 

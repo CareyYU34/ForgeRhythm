@@ -96,6 +96,8 @@ let lastFrame = null;
  * 這類非打擊的排程音（HUD loop 發出）不會被誤記成打擊聲。
  */
 let dispatchRec = null;
+/** perfLog.log 的訂閱者（線上也會呼叫，見 onLog） */
+const logListeners = new Set();
 
 function r1(v) {
   return v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10;
@@ -186,6 +188,13 @@ export const perfLog = {
     const args = [`[${source}] ${text}`];
     if (data !== undefined) args.push(data);
     console[level](...args);
+    for (const fn of logListeners) {
+      try {
+        fn({ level, source, text, data });
+      } catch (e) {
+        console.error("[perfLog] onLog 訂閱者出錯", e);
+      }
+    }
     if (!IS_LOCAL) return;
     // ⚠ 複製一份：profile 之類的物件之後可能被就地修改，log 要的是當下的值
     let snapshot = data;
@@ -202,6 +211,17 @@ export const perfLog = {
       recentLogs.push(entry);
       if (recentLogs.length > RECENT_LOGS) recentLogs.shift();
     }
+  },
+
+  /**
+   * 訂閱 perfLog.log 的每一行（不論本地或線上、有沒有在錄）。
+   * 打擊報表用它收 adaptiveMonitor／校準的門檻調整（main.js → hitReporter.recordAdapt）。
+   * @param {(e: { level: string, source: string, text: string, data?: Object }) => void} fn
+   * @returns {() => void} 取消訂閱
+   */
+  onLog(fn) {
+    logListeners.add(fn);
+    return () => logListeners.delete(fn);
   },
 
   /** 這個 run 是否還沒記過觸發標準（讓呼叫端只在需要時才建那個物件）。 */
