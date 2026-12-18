@@ -33,6 +33,12 @@
  * 膝蓋觸發關閉時不記（不可能觸發，手拍大腿帶動的膝蓋晃動只會是雜訊）。
  * 沒響的原因（依 monitoringKneeKickConditions）：masked（同側手擊遮罩）、cooldown、unarmed、
  *   drop（下落不夠）、speed（下落沒到 strong 且峰值速度不夠）、xy（水平移動太多）、dfr（下降幀比例不夠）。
+ *
+ * ═══ 逐幀紀錄（onFrame）═══
+ *
+ * 上面的「一下一下」是切過段的：深度不到 HAND_MIN_DEPTH 的晃動不記、回升不到 HAND_REVERSAL 的會併在一起。
+ * 為了記下使用者真實的動作（包括小幅度晃動），每一幀另外輸出一列原始量（欄位見 FRAME_COLS），
+ * 不做任何切段或過濾；之後可以用任何規則重新切段分析。
  */
 
 import { getZoneParams, TUNING } from "./calibrationProfile.js";
@@ -49,7 +55,23 @@ export const TRACE_TUNING = {
   MAX_FRAMES: 45,
 };
 
+/**
+ * 逐幀紀錄的欄位（onFrame 的一列 = 這個順序的陣列）。手、膝看不到時為 null。
+ *   t        幀時間（performance.now() ms；hitReporter 換成相對 log）
+ *   pfL/R    手的 PF（離大腿線的距離 / 大腿長）
+ *   spL/R    本幀手速
+ *   pkL/R    conditions.js 比對用的下擊段峰值手速（strokeSpeedMax）
+ *   lnL/R    判定線（PF_HIT ＋ 寬容量 ＋ 提膝補償，也是重新武裝線）
+ *   aL/R     已武裝（canHit）1／0
+ *   hL/R     本幀觸發 1／0
+ *   dyL/R    膝蓋時間窗下落量（單位 = 肩寬）
+ *   khL/R    膝蓋本幀觸發 1／0
+ * 速度門檻、PF_HIT 等不逐幀變的門檻看 adapt 事件的 thr。
+ */
+export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR"];
+
 const r3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
+const b01 = (v) => (v == null ? null : v ? 1 : 0);
 const SIDES = /** @type {const} */ (["left", "right"]);
 const SIDE_TAG = { left: "L", right: "R" };
 
@@ -57,8 +79,9 @@ const SIDE_TAG = { left: "L", right: "R" };
  * @param {Object} deps
  * @param {Object} deps.state              poseLoop 的共享 state（讀 detectFrame、calibrationProfile）
  * @param {(rec: Object) => void} deps.onStrike  每結束一下呼叫一次（rec 見下方 emitHand / emitKnee）
+ * @param {(row: Array) => void} [deps.onFrame]  每一幀呼叫一次（row 依 FRAME_COLS 的順序）
  */
-export function createStrikeTracer({ state, onStrike }) {
+export function createStrikeTracer({ state, onStrike, onFrame = null }) {
   let lastT = null;
   /** 每側手：{ start, frames: [{ t, pf, sp, spPk, line, arm, hit, cool, lastHitMs }], minPF, active } */
   const hand = { left: null, right: null };
@@ -261,6 +284,31 @@ export function createStrikeTracer({ state, onStrike }) {
     if (s.frames.length > TRACE_TUNING.MAX_FRAMES) s.frames.shift();
   }
 
+  // ─── 逐幀紀錄 ───────────────────────────────────────────────────────
+
+  /** detectFrame → 一列（FRAME_COLS 的順序）。手看不到（pf = null）時該手整組 null */
+  function frameRow(d) {
+    const h = (side) => {
+      const x = d.hand[side];
+      return x && x.pf != null ? x : null;
+    };
+    const L = h("left");
+    const R = h("right");
+    const kL = d.knee.left;
+    const kR = d.knee.right;
+    return [
+      Math.round(d.t),
+      r3(L?.pf), r3(R?.pf),
+      r3(L?.sp), r3(R?.sp),
+      r3(L?.spPk), r3(R?.spPk),
+      r3(L?.line), r3(R?.line),
+      b01(L?.arm), b01(R?.arm),
+      b01(L?.hit), b01(R?.hit),
+      r3(kL?.dy), r3(kR?.dy),
+      b01(kL?.hit), b01(kR?.hit),
+    ];
+  }
+
   return {
     /** 每幀呼叫（main.js onFrame）；讀上一幀 poseLoop 寫的 state.detectFrame */
     feed() {
@@ -271,6 +319,7 @@ export function createStrikeTracer({ state, onStrike }) {
         feedHand(side, d.hand[side], d.t, d.vis);
         feedKnee(side, d.knee[side], d.t, d);
       }
+      if (onFrame) onFrame(frameRow(d));
     },
 
     /** 收掉進行中的過程（關鏡頭、換玩家）：有下擊深度或已觸發的照記，標 lost */

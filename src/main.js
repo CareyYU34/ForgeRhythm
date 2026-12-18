@@ -347,6 +347,10 @@ const strikeTracer = createStrikeTracer({
   onStrike: (rec) => {
     if (!getActiveSession() && state.freeStyle === "groove") hitReporter.recordStrike(rec);
   },
+  // 逐幀原始量（不切段、不過濾，小幅度晃動也看得到）；條件同上
+  onFrame: (row) => {
+    if (!getActiveSession() && state.freeStyle === "groove") hitReporter.recordFrame(row);
+  },
 });
 
 // 打擊報表的「門檻調整」：adaptiveMonitor 與校準改門檻時的訊息＋改完的門檻快照。

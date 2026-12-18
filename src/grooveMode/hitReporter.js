@@ -32,7 +32,8 @@
  *   {"session","event":"hits","log","confirmed","hits":[{seq,t,g,kind,step,beats,seg,reset,src,pre?}]}
  *   {"session","event":"strikes","log","strikes":[{t, type:"hand"|"knee", side, hit, reason?, …}]}
  *   {"session","event":"adapt","log","adapts":[{t, source, level, text, thr, before?}]}
- *   {"session","event":"log_end","log","reason","hits","strikes","dur"}
+ *   {"session","event":"frames","log","cols":[...],"rows":[[t, pfL, pfR, …], …]}
+ *   {"session","event":"log_end","log","reason","hits","strikes","frames","dur"}
  *
  *   g/kind/step：這一擊屬於哪段譜（groove id 或 fill id）、第幾擊（不含自動音）。
  *   beats：這一擊到下一擊的拍數（含自動音）。seg：新一段 groove 的第一擊。
@@ -48,6 +49,14 @@
  *            log 開始前發生的（冷啟動、校準）收最近 ADAPT_BEFORE 筆，開始時補送，標 before、t 為負。
  * 一筆 log 從第一擊「或第一下沒響的下擊」開始（整段都打不響也要看得到），
  * 所以 log 的第一個事件不一定是 hits。
+ *
+ * ═══ 逐幀紀錄（frames）═══
+ *
+ * strikes 是切過段的（太小的晃動不記），frames 則是每一幀的原始量，記下使用者真實的動作。
+ * 欄位與順序見 poseEngine/strikeTracer.js 的 FRAME_COLS（cols 也一起送，報表照 cols 讀）。
+ * 一列的 t 換成相對 log 開始（整數 ms）。逐幀紀錄本身不會開始一筆 log（沒有任何下擊的 log 不送），
+ * 但開始前最近 FRAMES_BEFORE_MS 的幀會留著，開始時一起補送（t 為負），看得到第一下之前的動作。
+ * 每 FLUSH_FRAMES 列送一批（約 80 bytes 一列，一批遠低於 keepalive 的 64KB 上限）。
  *
  * ═══ 確認 ═══
  *
@@ -76,6 +85,7 @@
 
 import { GROOVES, FILLS } from "./grooveTable.js";
 import { perfLog } from "../poseEngine/perfLog.js";
+import { FRAME_COLS } from "../poseEngine/strikeTracer.js";
 import { appendLines } from "./browserStore.js";
 
 export const REPORT_TUNING = {
@@ -86,7 +96,7 @@ export const REPORT_TUNING = {
   /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.4.28",
+  APP_VERSION: "0.4.29",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
@@ -103,12 +113,18 @@ export const REPORT_TUNING = {
   MAX_SHOTS: 20,
   /** 截圖上傳失敗後多久重試（ms） */
   SHOT_RETRY_MS: 5000,
+  /** 打擊紀錄上傳失敗後多久重試（ms）：log 結束後不會再有新事件觸發送出，要靠這個把最後一批送完 */
+  SEND_RETRY_MS: 5000,
   /** 打擊過程每幾筆送一批（一筆含軌跡，約 300–500 bytes） */
   FLUSH_STRIKES: 24,
   /** 一個 strikes 事件最多幾筆 */
   MAX_STRIKES_PER_EVENT: 100,
   /** log 開始前的門檻調整最多留幾筆（開始時補送） */
   ADAPT_BEFORE: 20,
+  /** 逐幀紀錄每幾列送一批（30fps 約 10 秒） */
+  FLUSH_FRAMES: 300,
+  /** log 開始前的逐幀紀錄留多久（ms，開始時補送） */
+  FRAMES_BEFORE_MS: 5000,
 };
 
 const uuid = () =>
@@ -160,16 +176,20 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
   let shotWarned = false;
   let shotRetryTimer = null;
   let tableSent = false;
-  /** 目前這筆 log：{ id, reason, t0, seq, confirmed, pre: [], batch: [], strikes: [], nStrikes }；t0 = null 表示還沒開始記 */
+  /**
+   * 目前這筆 log：{ id, reason, t0, seq, confirmed, pre: [], batch: [], strikes: [], nStrikes, preFrames: [], frames: [], nFrames }
+   * t0 = null 表示還沒開始記；preFrames 是開始前的幀（絕對時間），frames 是待送的幀（相對 log）
+   */
   let log = null;
   /** log 開始前的門檻調整（絕對時間 ms），開始時補送 */
   let adaptBefore = [];
-  const newLog = (reason) => ({ id: uuid(), reason, t0: null, seq: 0, confirmed: false, pre: [], batch: [], strikes: [], nStrikes: 0 });
+  const newLog = (reason) => ({ id: uuid(), reason, t0: null, seq: 0, confirmed: false, pre: [], batch: [], strikes: [], nStrikes: 0, preFrames: [], frames: [], nFrames: 0 });
   /** 待送的事件（已序列化成一行 JSON） */
   let queue = [];
   let flushTimer = null;
   let sending = false;
   let failWarned = false;
+  let sendRetryTimer = null;
 
   function enqueue(event) {
     queue.push(JSON.stringify({ session, ...event }));
@@ -203,6 +223,10 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       enqueue({ event: "strikes", log: log.id, strikes: log.strikes.slice(i, i + REPORT_TUNING.MAX_STRIKES_PER_EVENT) });
     }
     log.strikes = [];
+    if (log.frames.length) {
+      enqueue({ event: "frames", log: log.id, cols: FRAME_COLS, rows: log.frames });
+      log.frames = [];
+    }
   }
 
   /**
@@ -223,14 +247,29 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       enqueue({ event: "adapt", log: log.id, adapts: adaptBefore.map((a) => ({ ...a, t: round1(a.t - nowMs), before: true })) });
       adaptBefore = [];
     }
+    if (log.preFrames.length) {
+      log.frames.push(...log.preFrames.map((row) => relFrame(row, nowMs)));
+      log.nFrames += log.preFrames.length;
+      log.preFrames = [];
+    }
     shoot("first", 0);
     sendShots();
     return true;
   }
 
-  /** POST 一個 body；回應不是 2xx 就丟錯 */
+  /** 一列逐幀紀錄的 t（第 0 欄，絕對 ms）換成相對 log 開始 */
+  const relFrame = (row, t0) => [Math.round(row[0] - t0), ...row.slice(1)];
+
+  /**
+   * POST 一個 body；回應不是 2xx 就丟錯。
+   * ⚠ 一定要把回應 body 讀完：Chrome 的 keepalive 請求在回應 body 讀完前都算「進行中」，
+   *   佔著全頁合計 64KB 的額度。沒讀的話，累計送滿約 64KB 後之後的 keepalive 請求全部
+   *   Failed to fetch（實測：14KB 一筆，第 5 筆起全失敗；讀完 body 則一直成功）。
+   *   App 0.4.29 加了逐幀紀錄後一批變大，約 20 秒就用完額度，log 後段與 log_end 都送不到。
+   */
   async function post(to, body, keepalive) {
     const res = await fetch(to, { method: "POST", headers: { "Content-Type": target.type }, body, keepalive });
+    await res.text().catch(() => {});
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
   }
 
@@ -262,6 +301,13 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       }
     } catch (err) {
       queue = [...lines.slice(done), ...queue].slice(-REPORT_TUNING.MAX_QUEUE);
+      // 過一陣子自己重試：log 結束後沒有新事件會觸發 send()，不重試的話最後一批（含 log_end）就留在佇列裡
+      if (sendRetryTimer === null) {
+        sendRetryTimer = setTimeout(() => {
+          sendRetryTimer = null;
+          send();
+        }, REPORT_TUNING.SEND_RETRY_MS);
+      }
       if (!failWarned) {
         failWarned = true;
         perfLog.log("warn", "hitReporter", "打擊紀錄上傳失敗（伺服器沒開？之後會重試）", {
@@ -367,7 +413,7 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       // 到結束都沒確認：確認前存的那些照送，標 confirmed: false
       if (log.pre.length) enqueueHits(false, log.pre);
       flushBatch();
-      enqueue({ event: "log_end", log: log.id, reason, hits: log.seq, strikes: log.nStrikes, dur: Math.round(nowMs - log.t0) });
+      enqueue({ event: "log_end", log: log.id, reason, hits: log.seq, strikes: log.nStrikes, frames: log.nFrames, dur: Math.round(nowMs - log.t0) });
     }
     log = null;
   }
@@ -426,6 +472,30 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       log.strikes.push({ ...rec, t: round1(rec.t - log.t0) });
       log.nStrikes++;
       if (log.strikes.length >= REPORT_TUNING.FLUSH_STRIKES) {
+        flushBatch();
+        send();
+      } else {
+        scheduleFlush();
+      }
+    },
+
+    /**
+     * 一幀的原始量（strikeTracer 呼叫，欄位見 FRAME_COLS；row[0] 是 performance.now() ms）。
+     * 不會自己開始一筆 log：還沒開始時只留最近 FRAMES_BEFORE_MS，開始時補送（見 ensureStarted）。
+     */
+    recordFrame(row) {
+      if (!log) return;
+      if (log.t0 === null) {
+        log.preFrames.push(row);
+        const keepFrom = row[0] - REPORT_TUNING.FRAMES_BEFORE_MS;
+        let drop = 0;
+        while (drop < log.preFrames.length && log.preFrames[drop][0] < keepFrom) drop++;
+        if (drop) log.preFrames.splice(0, drop);
+        return;
+      }
+      log.frames.push(relFrame(row, log.t0));
+      log.nFrames++;
+      if (log.frames.length >= REPORT_TUNING.FLUSH_FRAMES) {
         flushBatch();
         send();
       } else {
