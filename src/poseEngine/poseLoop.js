@@ -881,8 +881,8 @@ export function createPredictWebcam({
           });
         }
 
-        // 手部速度（單幀）
-        const leftHandSpeed =
+        // 手部速度（單幀，畫面座標 / 秒）。判斷用的是下方除以肩寬後的 leftHandSpeed / rightHandSpeed。
+        const leftHandSpeedRaw =
           handOk.left && prevLeftHandPt
           ? Math.hypot(
               pickedLeftHand[1].x - prevLeftHandPt.x,
@@ -890,7 +890,7 @@ export function createPredictWebcam({
             ) / dtSec
           : 0;
 
-        const rightHandSpeed =
+        const rightHandSpeedRaw =
           handOk.right && prevRightHandPt
           ? Math.hypot(
               pickedRightHand[1].x - prevRightHandPt.x,
@@ -926,6 +926,14 @@ export function createPredictWebcam({
         // 肩寬同樣在 guard 外更新，校準完成那一刻就已有可用的尺度。
         updateBodyScale(state, poseLandmarks, state.visibilityThreshold);
         const bodyScale = state.bodyScale ?? BODY_SCALE_FALLBACK;
+
+        // ── 手速正規化：畫面座標 / 秒 → 肩寬 / 秒（SPEED_HIT 同單位，見 calibrationProfile.js）──
+        // 畫面座標的速度會隨人離鏡頭遠近變：同樣的打法，站遠一倍、畫面上的手只有一半大，量到的速度
+        // 也少一半；PF 早就除以大腿長、膝蓋也除以肩寬，只有手速漏了。forgeAnalysis 2026-12-18：
+        // 玩家比預設 profile 那位遠（大腿在畫面上約 0.6–0.7 倍），PF 一幀從 0.61 掉到 0.01 的大動作
+        // 手速只量到 0.83（門檻 0.84），95 下大動作有 23 下因「太慢」沒響。
+        const leftHandSpeed = leftHandSpeedRaw / bodyScale;
+        const rightHandSpeed = rightHandSpeedRaw / bodyScale;
 
         if (state.calibrationProfile) {
           const profile = state.calibrationProfile;
@@ -1258,7 +1266,8 @@ export function createPredictWebcam({
                 hip: picked[0],
                 hand: picked[1],
                 knee: picked[2],
-                strength: Math.min(1, handSpeed * 2),
+                // 手速是肩寬 / 秒：× 0.2（參考肩寬）換回舊的畫面座標尺度，特效強度與以前一致
+                strength: Math.min(1, handSpeed * 0.2 * 2),
                 getVideoDrawRect,
               }),
           );

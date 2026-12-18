@@ -29,6 +29,10 @@ const TUNING = {
 
   // SPEED_HIT = peakSpeed_mean × K3（速度門檻為校準打擊速度的百分比）
   // conditions.js 比對的是「本次下擊段的峰值手速」，與校準的 peakHandSpeed 同口徑。
+  // ⚠ 手速單位 = 肩寬 / 秒（App 0.4.30 起；poseLoop 把畫面座標速度除以 state.bodyScale）。
+  //   校準紀錄裡的 peakHandSpeed 仍是畫面座標 / 秒，buildCalibrationProfile 以校準當時的
+  //   bodySnapshot.shoulderWidth 換算（見 handSpeedScale）。舊版存的 profile／log 是畫面座標，
+  //   數值約為現在的 0.2 倍，兩者不能直接比。
   K3: 0.3,
 
   // COOLDOWN_MS = durationMs_mean × K4（冷卻時間為校準打擊時長的百分比）
@@ -102,7 +106,17 @@ function cv(arr) {
 
 // ─── 核心：從單一 zone 的 strikes 計算動態參數 ──────────────────────────────
 
-function computeZoneParams(strikes, zoneKey) {
+/**
+ * 校準紀錄的手速（畫面座標 / 秒）換成肩寬 / 秒要除的數：校準當時的肩寬。
+ * 量不到（舊紀錄沒有 bodySnapshot）就用 poseLoop 同一個退回值 0.2。
+ */
+const SHOULDER_WIDTH_FALLBACK = 0.2;
+function handSpeedScale(session) {
+  const w = session?.bodySnapshot?.shoulderWidth;
+  return typeof w === "number" && w > 1e-3 ? w : SHOULDER_WIDTH_FALLBACK;
+}
+
+function computeZoneParams(strikes, zoneKey, speedScale = 1) {
   if (!strikes || strikes.length === 0) {
     return {
       PF_HIT: null,
@@ -115,7 +129,8 @@ function computeZoneParams(strikes, zoneKey) {
 
   const restingPFs = strikes.map((s) => s.restingPF);
   const peakPFs = strikes.map((s) => s.peakPF);
-  const peakSpeeds = strikes.map((s) => s.peakHandSpeed);
+  // 畫面座標 / 秒 → 肩寬 / 秒（見 TUNING.K3 的說明）
+  const peakSpeeds = strikes.map((s) => s.peakHandSpeed / speedScale);
   const durations = strikes.map((s) => s.durationMs);
 
   const restingMean = mean(restingPFs);
@@ -215,7 +230,7 @@ export function buildCalibrationProfile(session) {
   for (const [zoneKey, { side, direction }] of Object.entries(SIDE_ZONE_MAP)) {
     const zoneData = session.zones[zoneKey];
     const strikes = zoneData?.strikes ?? [];
-    const params = computeZoneParams(strikes, zoneKey);
+    const params = computeZoneParams(strikes, zoneKey, handSpeedScale(session));
 
     profile[side][direction] = {
       PF_HIT: params.PF_HIT,
@@ -320,6 +335,9 @@ export { TUNING };
 // poseLoop 不區分兩者，但 main.js 可透過此旗標判斷是否已正式校準。
 //
 // COOLDOWN_MS 原為 400（舊上限），隨 MAX_COOLDOWN_MS 改為 200。
+//
+// SPEED_HIT / peakSpeedMean 為肩寬 / 秒（App 0.4.30 起）：原值（畫面座標 / 秒）
+// 除以該份校準的 bodySnapshot.shoulderWidth 0.18387。原值 右 1.0486 / 3.4955、左 1.0806 / 3.6022。
 
 export const DEFAULT_CALIBRATION_PROFILE = Object.freeze({
   isCalibrated: false, // 標記為預設值，非正式校準
@@ -330,13 +348,13 @@ export const DEFAULT_CALIBRATION_PROFILE = Object.freeze({
   right: {
     front: Object.freeze({
       PF_HIT: 0.1938,
-      SPEED_HIT: 1.0486,
+      SPEED_HIT: 5.7028,
       COOLDOWN_MS: 200,
       isReliable: true,
       _stats: Object.freeze({
         restingMean: 0.0969,
         peakPFMean: 1.029,
-        peakSpeedMean: 3.4955,
+        peakSpeedMean: 19.0103,
         durationMean: 665,
       }),
     }),
@@ -345,13 +363,13 @@ export const DEFAULT_CALIBRATION_PROFILE = Object.freeze({
   left: {
     front: Object.freeze({
       PF_HIT: 0.181,
-      SPEED_HIT: 1.0806,
+      SPEED_HIT: 5.8769,
       COOLDOWN_MS: 200,
       isReliable: true,
       _stats: Object.freeze({
         restingMean: 0.0905,
         peakPFMean: 1.4433,
-        peakSpeedMean: 3.6022,
+        peakSpeedMean: 19.5906,
         durationMean: 644,
       }),
     }),

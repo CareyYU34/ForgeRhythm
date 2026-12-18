@@ -59,16 +59,17 @@ export const TRACE_TUNING = {
  * 逐幀紀錄的欄位（onFrame 的一列 = 這個順序的陣列）。手、膝看不到時為 null。
  *   t        幀時間（performance.now() ms；hitReporter 換成相對 log）
  *   pfL/R    手的 PF（離大腿線的距離 / 大腿長）
- *   spL/R    本幀手速
+ *   spL/R    本幀手速（肩寬 / 秒，App 0.4.30 起；之前是畫面座標 / 秒）
  *   pkL/R    conditions.js 比對用的下擊段峰值手速（strokeSpeedMax）
  *   lnL/R    判定線（PF_HIT ＋ 寬容量 ＋ 提膝補償，也是重新武裝線）
  *   aL/R     已武裝（canHit）1／0
  *   hL/R     本幀觸發 1／0
  *   dyL/R    膝蓋時間窗下落量（單位 = 肩寬）
  *   khL/R    膝蓋本幀觸發 1／0
+ *   sc       肩寬（state.bodyScale，畫面座標）：手速、膝蓋下落量的換算分母
  * 速度門檻、PF_HIT 等不逐幀變的門檻看 adapt 事件的 thr。
  */
-export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR"];
+export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR", "sc"];
 
 const r3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
 const b01 = (v) => (v == null ? null : v ? 1 : 0);
@@ -306,6 +307,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       b01(L?.hit), b01(R?.hit),
       r3(kL?.dy), r3(kR?.dy),
       b01(kL?.hit), b01(kR?.hit),
+      r3(d.scale),
     ];
   }
 
