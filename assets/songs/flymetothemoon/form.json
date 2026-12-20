@@ -1,0 +1,1220 @@
+{
+  "file": "assets/songs/flymetothemoon/chart.json",
+  "offset": 0,
+  "ppq": 480,
+  "expandedEmptyBars": [],
+  "grooves": [
+    {
+      "name": "A",
+      "coreBar": 5,
+      "hits": [
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@0",
+        "Kick@24",
+        "Tom@0",
+        "Tom@12",
+        "Tom@18",
+        "Tom@24",
+        "Tom@36",
+        "Tom@42"
+      ],
+      "sections": [
+        {
+          "startBar": 1,
+          "endBar": 20,
+          "startSec": 0.39,
+          "endSec": 40.17
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "coreBar": 22,
+      "hits": [
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@18",
+        "HHclose@24",
+        "HHclose@36",
+        "HHclose@42",
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@0",
+        "Kick@24",
+        "XStick@12",
+        "XStick@36"
+      ],
+      "sections": [
+        {
+          "startBar": 21,
+          "endBar": 36,
+          "startSec": 40.17,
+          "endSec": 72.21
+        }
+      ]
+    },
+    {
+      "name": "C",
+      "coreBar": 38,
+      "hits": [
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@0",
+        "Kick@24",
+        "Ride@0",
+        "Ride@18",
+        "Ride@24",
+        "Ride@42",
+        "Snare@12",
+        "Snare@36",
+        "Splash@12",
+        "Splash@36"
+      ],
+      "sections": [
+        {
+          "startBar": 37,
+          "endBar": 40,
+          "startSec": 72.21,
+          "endSec": 80.22
+        }
+      ]
+    },
+    {
+      "name": "D",
+      "coreBar": 41,
+      "hits": [
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@0",
+        "Kick@24",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "XStick@12",
+        "XStick@36"
+      ],
+      "sections": [
+        {
+          "startBar": 41,
+          "endBar": 52,
+          "startSec": 80.22,
+          "endSec": 104.5
+        },
+        {
+          "startBar": 69,
+          "endBar": 72,
+          "startSec": 136.82,
+          "endSec": 145.1
+        }
+      ]
+    },
+    {
+      "name": "E",
+      "coreBar": 53,
+      "hits": [
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@0",
+        "Kick@24",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "Snare@12",
+        "Snare@36"
+      ],
+      "sections": [
+        {
+          "startBar": 53,
+          "endBar": 68,
+          "startSec": 104.5,
+          "endSec": 136.82
+        }
+      ]
+    }
+  ],
+  "fills": [
+    {
+      "startBar": 4,
+      "endBar": 4,
+      "startSec": 6.24,
+      "endSec": 8.22
+    },
+    {
+      "startBar": 20,
+      "endBar": 20,
+      "startSec": 38.16,
+      "endSec": 40.17
+    },
+    {
+      "startBar": 35,
+      "endBar": 36,
+      "startSec": 68.27,
+      "endSec": 72.21
+    },
+    {
+      "startBar": 51,
+      "endBar": 52,
+      "startSec": 100.43,
+      "endSec": 104.5
+    },
+    {
+      "startBar": 61,
+      "endBar": 64,
+      "startSec": 120.61,
+      "endSec": 128.75
+    },
+    {
+      "startBar": 66,
+      "endBar": 66,
+      "startSec": 130.73,
+      "endSec": 132.75
+    }
+  ],
+  "bars": [
+    {
+      "bar": 1,
+      "startTick": 0,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 0.3889,
+      "endSec": 2.3297,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 2,
+      "startTick": 1920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 2.3297,
+      "endSec": 4.2748,
+      "groove": "A",
+      "label": "點綴",
+      "diff": [
+        "Kick@30"
+      ]
+    },
+    {
+      "bar": 3,
+      "startTick": 3840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 4.2748,
+      "endSec": 6.2367,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 4,
+      "startTick": 5760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 6.2367,
+      "endSec": 8.2172,
+      "groove": "A",
+      "label": "fill",
+      "diff": [
+        "Tom@6"
+      ]
+    },
+    {
+      "bar": 5,
+      "startTick": 7680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 8.2172,
+      "endSec": 10.2043,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 6,
+      "startTick": 9600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 10.2043,
+      "endSec": 12.1878,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 7,
+      "startTick": 11520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 12.1878,
+      "endSec": 14.1881,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 8,
+      "startTick": 13440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 14.1881,
+      "endSec": 16.1666,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 9,
+      "startTick": 15360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 16.1666,
+      "endSec": 18.1475,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 10,
+      "startTick": 17280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 18.1475,
+      "endSec": 20.1124,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 11,
+      "startTick": 19200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 20.1124,
+      "endSec": 22.095,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 12,
+      "startTick": 21120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 22.095,
+      "endSec": 24.0952,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 13,
+      "startTick": 23040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 24.0952,
+      "endSec": 26.1051,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 14,
+      "startTick": 24960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 26.1051,
+      "endSec": 28.111,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 15,
+      "startTick": 26880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 28.111,
+      "endSec": 30.1137,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 16,
+      "startTick": 28800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 30.1137,
+      "endSec": 32.1392,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 17,
+      "startTick": 30720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 32.1392,
+      "endSec": 34.1496,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 18,
+      "startTick": 32640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 34.1496,
+      "endSec": 36.1254,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 19,
+      "startTick": 34560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 36.1254,
+      "endSec": 38.158,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 20,
+      "startTick": 36480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 38.158,
+      "endSec": 40.1743,
+      "groove": "A",
+      "label": "fill",
+      "diff": [
+        "Kick@30"
+      ]
+    },
+    {
+      "bar": 21,
+      "startTick": 38400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 40.1743,
+      "endSec": 42.1798,
+      "groove": "B",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "HHclose@0"
+      ]
+    },
+    {
+      "bar": 22,
+      "startTick": 40320,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 42.1798,
+      "endSec": 44.1919,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 23,
+      "startTick": 42240,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 44.1919,
+      "endSec": 46.1634,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 24,
+      "startTick": 44160,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 46.1634,
+      "endSec": 48.1703,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 25,
+      "startTick": 46080,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 48.1703,
+      "endSec": 50.1944,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 26,
+      "startTick": 48000,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 50.1944,
+      "endSec": 52.1627,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 27,
+      "startTick": 49920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 52.1627,
+      "endSec": 54.1575,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 28,
+      "startTick": 51840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 54.1575,
+      "endSec": 56.1519,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 29,
+      "startTick": 53760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 56.1519,
+      "endSec": 58.1725,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 30,
+      "startTick": 55680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 58.1725,
+      "endSec": 60.2072,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 31,
+      "startTick": 57600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 60.2072,
+      "endSec": 62.219,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 32,
+      "startTick": 59520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 62.219,
+      "endSec": 64.2481,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 33,
+      "startTick": 61440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 64.2481,
+      "endSec": 66.2713,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 34,
+      "startTick": 63360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 66.2713,
+      "endSec": 68.2747,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 35,
+      "startTick": 65280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 68.2747,
+      "endSec": 70.2438,
+      "groove": "B",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Tom@0",
+        "Snare@4",
+        "Tom@4",
+        "Snare@8",
+        "Tom@8",
+        "Kick@12",
+        "Snare@12",
+        "Tom@12",
+        "Snare@16",
+        "Tom@16",
+        "Snare@20",
+        "Tom@20",
+        "Snare@24",
+        "Tom@24",
+        "Snare@28",
+        "Tom@28",
+        "Snare@32",
+        "Tom@32",
+        "Kick@36",
+        "Snare@36",
+        "Tom@36",
+        "Snare@40",
+        "Tom@40",
+        "Snare@44",
+        "Tom@44",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@18",
+        "HHclose@24",
+        "HHclose@36",
+        "HHclose@42",
+        "HHpedal@12",
+        "HHpedal@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 36,
+      "startTick": 67200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 70.2438,
+      "endSec": 72.2065,
+      "groove": "B",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Tom@0",
+        "Snare@4",
+        "Tom@4",
+        "Snare@8",
+        "Tom@8",
+        "Kick@12",
+        "Snare@12",
+        "Tom@12",
+        "Snare@16",
+        "Tom@16",
+        "Snare@20",
+        "Tom@20",
+        "Snare@24",
+        "Tom@24",
+        "Snare@28",
+        "Tom@28",
+        "Snare@32",
+        "Tom@32",
+        "Kick@36",
+        "Snare@36",
+        "Tom@36",
+        "Tom@42",
+        "Crash@42",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@18",
+        "HHclose@24",
+        "HHclose@36",
+        "HHclose@42",
+        "HHpedal@12",
+        "HHpedal@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 37,
+      "startTick": 69120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 72.2065,
+      "endSec": 74.1766,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Kick@0",
+        "Ride@0"
+      ]
+    },
+    {
+      "bar": 38,
+      "startTick": 71040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 74.1766,
+      "endSec": 76.1942,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 39,
+      "startTick": 72960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 76.1942,
+      "endSec": 78.2094,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 40,
+      "startTick": 74880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 78.2094,
+      "endSec": 80.2241,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 41,
+      "startTick": 76800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 80.2241,
+      "endSec": 82.237,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 42,
+      "startTick": 78720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 82.237,
+      "endSec": 84.2622,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 43,
+      "startTick": 80640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 84.2622,
+      "endSec": 86.2661,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 44,
+      "startTick": 82560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 86.2661,
+      "endSec": 88.2814,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 45,
+      "startTick": 84480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 88.2814,
+      "endSec": 90.3024,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 46,
+      "startTick": 86400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 90.3024,
+      "endSec": 92.3261,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 47,
+      "startTick": 88320,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 92.3261,
+      "endSec": 94.3664,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 48,
+      "startTick": 90240,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 94.3664,
+      "endSec": 96.3955,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 49,
+      "startTick": 92160,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 96.3955,
+      "endSec": 98.4516,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 50,
+      "startTick": 94080,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 98.4516,
+      "endSec": 100.4255,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 51,
+      "startTick": 96000,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 100.4255,
+      "endSec": 102.5036,
+      "groove": "D",
+      "label": "fill",
+      "diff": [
+        "Snare@6",
+        "Snare@24",
+        "Tom@24",
+        "Snare@28",
+        "Tom@28",
+        "Snare@32",
+        "Tom@32",
+        "Kick@36",
+        "Snare@36",
+        "Tom@36",
+        "Snare@40",
+        "Tom@40",
+        "Snare@44",
+        "Tom@44",
+        "HHpedal@36",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 52,
+      "startTick": 97920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 102.5036,
+      "endSec": 104.4994,
+      "groove": "D",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Tom@0",
+        "Tom@6",
+        "Crash@6",
+        "Snare@36",
+        "HHpedal@12",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 53,
+      "startTick": 99840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 104.4994,
+      "endSec": 106.5047,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 54,
+      "startTick": 101760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 106.5047,
+      "endSec": 108.4941,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 55,
+      "startTick": 103680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 108.4941,
+      "endSec": 110.5221,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 56,
+      "startTick": 105600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 110.5221,
+      "endSec": 112.5411,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 57,
+      "startTick": 107520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 112.5411,
+      "endSec": 114.5318,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 58,
+      "startTick": 109440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 114.5318,
+      "endSec": 116.5532,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 59,
+      "startTick": 111360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 116.5532,
+      "endSec": 118.5698,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 60,
+      "startTick": 113280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 118.5698,
+      "endSec": 120.6051,
+      "groove": "E",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 61,
+      "startTick": 115200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 120.6051,
+      "endSec": 122.631,
+      "groove": "E",
+      "label": "fill",
+      "diff": [
+        "Snare@6",
+        "Crash@18",
+        "Snare@30",
+        "Crash@42",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42"
+      ]
+    },
+    {
+      "bar": 62,
+      "startTick": 117120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 122.631,
+      "endSec": 124.6375,
+      "groove": "E",
+      "label": "fill",
+      "diff": [
+        "Snare@40",
+        "Snare@44",
+        "Ride@36",
+        "Ride@42"
+      ]
+    },
+    {
+      "bar": 63,
+      "startTick": 119040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 124.6375,
+      "endSec": 126.7024,
+      "groove": "E",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Crash@0",
+        "Snare@8",
+        "Crash@8",
+        "Snare@16",
+        "Crash@16",
+        "Snare@24",
+        "Crash@24",
+        "Snare@32",
+        "Crash@32",
+        "Snare@40",
+        "Crash@40",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "Snare@12",
+        "Snare@36"
+      ]
+    },
+    {
+      "bar": 64,
+      "startTick": 120960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 126.7024,
+      "endSec": 128.7452,
+      "groove": "E",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Crash@0",
+        "Snare@8",
+        "Crash@8",
+        "Snare@16",
+        "Crash@16",
+        "Snare@24",
+        "Crash@24",
+        "Snare@32",
+        "Crash@32",
+        "Snare@40",
+        "Crash@40",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "Snare@12",
+        "Snare@36"
+      ]
+    },
+    {
+      "bar": 65,
+      "startTick": 122880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 128.7452,
+      "endSec": 130.7285,
+      "groove": "E",
+      "label": "點綴",
+      "diff": [
+        "Snare@0",
+        "Crash@0",
+        "Ride@0"
+      ]
+    },
+    {
+      "bar": 66,
+      "startTick": 124800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 130.7285,
+      "endSec": 132.7528,
+      "groove": "E",
+      "label": "fill",
+      "diff": [
+        "Snare@0",
+        "Crash@0",
+        "Kick@12",
+        "Tom@12",
+        "Snare@16",
+        "Tom@16",
+        "Snare@20",
+        "Tom@20",
+        "Snare@24",
+        "Tom@24",
+        "Snare@28",
+        "Tom@28",
+        "Snare@32",
+        "Tom@32",
+        "Kick@36",
+        "Tom@36",
+        "Snare@40",
+        "Tom@40",
+        "Snare@44",
+        "Tom@44",
+        "HHpedal@12",
+        "HHpedal@36",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42"
+      ]
+    },
+    {
+      "bar": 67,
+      "startTick": 126720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 132.7528,
+      "endSec": 134.7733,
+      "groove": "E",
+      "label": "點綴",
+      "diff": [
+        "Snare@0",
+        "Crash@0",
+        "China@24",
+        "Ride@0",
+        "Ride@24"
+      ]
+    },
+    {
+      "bar": 68,
+      "startTick": 128640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 134.7733,
+      "endSec": 136.8195,
+      "groove": "E",
+      "label": "點綴",
+      "diff": [
+        "Snare@0"
+      ]
+    },
+    {
+      "bar": 69,
+      "startTick": 130560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 136.8195,
+      "endSec": 138.8735,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 70,
+      "startTick": 132480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 138.8735,
+      "endSec": 140.9398,
+      "groove": "D",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 71,
+      "startTick": 134400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 140.9398,
+      "endSec": 143.0117,
+      "groove": "D",
+      "label": "尾奏",
+      "diff": [
+        "Snare@0",
+        "HHpedal@0",
+        "HHpedal@12",
+        "HHpedal@36",
+        "Kick@24",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 72,
+      "startTick": 136320,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 143.0117,
+      "endSec": 145.104,
+      "groove": "D",
+      "label": "尾奏",
+      "diff": [
+        "Kick@36",
+        "Snare@36",
+        "HHpedal@12",
+        "Kick@0",
+        "Kick@24",
+        "Ride@0",
+        "Ride@12",
+        "Ride@18",
+        "Ride@24",
+        "Ride@36",
+        "Ride@42",
+        "XStick@12",
+        "XStick@36"
+      ]
+    }
+  ]
+}
