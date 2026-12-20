@@ -187,7 +187,11 @@ export function createSongUI({ getLimbMode } = {}) {
         } else {
           // 沒有縮圖：依類型放圖示 —— 有影片的歌是底片，分部模式（無影片）是疊層
           cover.innerHTML =
-            song.mode === "part" ? '<i class="fas fa-layer-group"></i>' : '<i class="fas fa-film"></i>';
+            song.mode === "part"
+              ? '<i class="fas fa-layer-group"></i>'
+              : song.mode === "grooveSong"
+                ? '<i class="fas fa-drum"></i>'
+                : '<i class="fas fa-film"></i>';
         }
 
         const meta = document.createElement("span");
@@ -200,7 +204,7 @@ export function createSongUI({ getLimbMode } = {}) {
         const sub = document.createElement("span");
         sub.className = "song-lib-sub";
         sub.textContent = [
-          song.mode === "part" ? "分部模式" : "",
+          song.mode === "part" ? "分部模式" : song.mode === "grooveSong" ? "自由節奏" : "",
           song.bpm ? `${song.bpm} BPM` : "",
           song.noteCount ? `${song.noteCount} 顆` : "",
           song.duration ?? "",

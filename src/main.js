@@ -45,6 +45,7 @@ import { TUNING } from "./songMode/tuning.js";
 import { createSongUI } from "./songMode/songUI.js";
 import { createSongSession } from "./songMode/songSession.js";
 import { createPartSession } from "./songMode/partSession.js";
+import { createGrooveSongSession } from "./songMode/grooveSongSession.js";
 import { createHitRouter } from "./songMode/hitRouter.js";
 import { createFreePlayRouter } from "./grooveMode/freePlayRouter.js";
 import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
@@ -316,17 +317,19 @@ const partSession = createPartSession({
   onNotice: (msg) => perfLog.log("warn", "partMode", msg),
 });
 
-/** 當前 active 的歌曲/分部 session（hudLoop 用）。兩者互斥。 */
-const getActiveSession = () =>
-  songSession.isActive() ? songSession : partSession.isActive() ? partSession : null;
+// 歌曲「自由節奏」玩法（mode: "grooveSong"）：打一下走一步、段落照影片時間、fill 照歌曲時間。
+// ⚠ 需要 grooveHud（挑戰軌道），在 grooveHud 建立之後才建立 —— 見下方 grooveSongSession。
+let grooveSongSession = null;
+const SESSIONS = () => [songSession, partSession, grooveSongSession].filter(Boolean);
+
+/** 當前 active 的歌曲/分部/自由節奏 session（hudLoop 用）。三者互斥。 */
+const getActiveSession = () => SESSIONS().find((s) => s.isActive()) ?? null;
 
 /** 當前「正在播放」的 session（hitRouter 用）。 */
-const getPlayingSession = () =>
-  songSession.isPlaying()
-    ? songSession
-    : partSession.isPlaying()
-      ? partSession
-      : null;
+const getPlayingSession = () => SESSIONS().find((s) => s.isPlaying()) ?? null;
+
+/** 退出所有歌曲類 session */
+const exitAllSessions = (reason) => SESSIONS().forEach((s) => s.exit(reason));
 
 // 打擊紀錄：節奏循環的每一擊上傳報表網站（ForgeRhythmReport）。一筆 log = 一次選人。
 // 只在場域模式（設定面板輸入密碼後 2 小時，見 grooveMode/fieldMode.js）記錄，平常完全不記。
@@ -430,6 +433,16 @@ const grooveHud = createGrooveHud({
   canvas: document.getElementById("grooveHud"),
   shakeEl: frameEl,
   getBody: getHudBody,
+});
+
+grooveSongSession = createGrooveSongSession({
+  state,
+  audio: audioEngine,
+  getTransport: getActiveTransport,
+  setTransport: setActiveTransport,
+  songUI,
+  hud: grooveHud,
+  onNotice: (msg) => perfLog.log("warn", "grooveSong", msg),
 });
 
 // 自由模式分流：位置對應（原 zoneSound 查表）或節奏循環。
@@ -576,8 +589,7 @@ const startCam = () => {
 const stopCam = () => {
   // ⚠ 關鏡頭 = 沒有觸發源，歌曲模式 / 分部模式必須一併退出，
   //   否則會留下「有背景/影片在播但打什麼都沒反應」的狀態。
-  songSession.exit("camera-off");
-  partSession.exit("camera-off");
+  exitAllSessions("camera-off");
   strikeTracer.flush(); // 進行中的那一下算在這一筆 log
   hitReporter.endLog("camera_off");
   monitor.stop();
@@ -751,14 +763,24 @@ function hudLoop() {
   // 歌曲模式與分部模式共用同一條 HUD 迴圈（兩者互斥）。
   const session = getActiveSession();
   const playing = !!(session && session.isPlaying());
+  // 伴奏避讓：有歌曲（有背景音樂）時打擊聲自動壓低，離開歌曲恢復
+  audioEngine.setHitDuck(session ? TUNING.SONG_HIT_DUCK : 1);
   syncPerfLog(session, playing);
   updateTempoBadge();
   updateCameraIndicator();
   // ⚠ 先置中再畫畫面模塊：鼓組要用這一幀的位移
   skeletonCenter.frame(performance.now());
-  // 畫面模塊：只在自由模式「節奏循環」、沒有歌曲／分部 session、鏡頭開著時顯示
-  grooveHud.frame(performance.now(), !session && state.freeStyle === "groove" && !!state.stream);
-  if (!playing) return;
+  // 畫面模塊：自由模式「節奏循環」（沒有任何 session）或歌曲「自由節奏」玩法，鏡頭開著時顯示
+  const isGrooveSong = !!session && session === grooveSongSession;
+  // 自由節奏：這一幀只讀一次影片時間，補音排程與挑戰軌道用同一個值
+  const grooveSongSec = isGrooveSong && playing ? getActiveTransport()?.getCurrentTime() : undefined;
+  if (Number.isFinite(grooveSongSec)) grooveSongSession.frame(grooveSongSec);
+  grooveHud.frame(
+    performance.now(),
+    !!state.stream && (isGrooveSong || (!session && state.freeStyle === "groove")),
+    grooveSongSec,
+  );
+  if (!playing || isGrooveSong) return;
 
   const transport = getActiveTransport();
   if (!transport) return;
@@ -803,26 +825,21 @@ async function bootstrap() {
   // ⚠ beforeLoad：按下 YT「載入」時先退出歌曲模式。
   //   兩者共用 player-card，不退出會讓 transport 被覆寫而留下孤兒排程。
   initYouTube({
-    beforeLoad: () => {
-      songSession.exit("switch");
-      partSession.exit("switch");
-    },
+    beforeLoad: () => exitAllSessions("switch"),
   });
   initMidiLibraryPicker();
 
-  // ── 歌曲清單 ── 依 song.mode 分派：part → 分部模式，其餘 → 影片歌曲模式
-  songUI.renderLibrary(SONG_LIBRARY, (song) => {
-    songSession.exit("switch");
-    partSession.exit("switch");
+  // ── 歌曲清單 ── 依 song.mode 分派：part → 分部模式，grooveSong → 自由節奏，其餘 → 影片歌曲模式
+  //   hidden 的歌（還在調整）不放進歌單
+  songUI.renderLibrary(SONG_LIBRARY.filter((s) => !s.hidden), (song) => {
+    exitAllSessions("switch");
     // 某些歌寫死難度（中南美 = 進階/八分）：切歌時同步 state 與按鈕視覺。
     if (song.difficulty) setSongDifficulty(song.difficulty);
     if (song.mode === "part") partSession.enter(song);
+    else if (song.mode === "grooveSong") grooveSongSession.enter(song);
     else songSession.enter(song);
   });
-  songUI.bindExit(() => {
-    songSession.exit("manual");
-    partSession.exit("manual");
-  });
+  songUI.bindExit(() => exitAllSessions("manual"));
 
   [state.poseLandmarker, state.poseSelectorLandmarker] = await Promise.all([
     createPoseLandmarker(state.runningMode),

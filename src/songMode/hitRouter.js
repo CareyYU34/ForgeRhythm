@@ -76,6 +76,14 @@ export function createHitRouter({
         return;
       }
 
+      // ── 自由節奏玩法（grooveSongSession）：打一下走一步，段落照影片時間 ──
+      //   沒有 sequencer；派發規則在 grooveSongPlayer。不套部位配對 —— 自由打，不被卡住。
+      //   時間一樣在這裡只讀一次。
+      if (typeof session.hit === "function") {
+        session.hit(getTransport?.()?.getCurrentTime() ?? 0);
+        return;
+      }
+
       const sequencer = session.getSequencer();
       if (!sequencer) {
         freePlayZone(side, zoneId, zoneSound);
@@ -166,7 +174,12 @@ export function createHitRouter({
      *   off → 手、膝都可能；standard → crash 限手部；allKnee → 限膝蓋。
      */
     getUpcomingAccent(n, zoneSound) {
-      const sequencer = getSession?.()?.isPlaying() ? getSession().getSequencer() : null;
+      const playing = getSession?.()?.isPlaying() ? getSession() : null;
+      // 自由節奏玩法：不預告重音（下一擊響什麼取決於打的時間）
+      if (playing && typeof playing.hit === "function") {
+        return { left: false, right: false, leftKnee: false, rightKnee: false };
+      }
+      const sequencer = playing ? playing.getSequencer() : null;
       if (!sequencer) {
         return (
           freePlayAccent?.(n, zoneSound) ?? {

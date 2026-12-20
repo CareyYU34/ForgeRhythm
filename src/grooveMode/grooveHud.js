@@ -67,6 +67,7 @@ const KIT_LINE = [150, 168, 196];
 // 鼓色：沿用歌曲模式（大鼓銅、小鼓青、Hi-Hat 霜藍），其餘鼓補上同一系的色
 const DRUM_COLOR = {
   kick: "#c99a4d",
+  kick_acoustic: "#c99a4d",
   snare: "#63ab8e",
   cross_stick: "#8fb5a6",
   hihat: "#7ea9c9",
@@ -75,15 +76,19 @@ const DRUM_COLOR = {
   ride: "#8f9fd0",
   ride_bell: "#b3bde6",
   crash: GOLD_HEX,
+  crash2: GOLD_HEX,
+  china: "#ffb347",
   splash: "#ffe08a",
   tom1: "#d98a6a",
+  tom_hi_mid: "#cc7d62",
   tom2: "#c0705a",
   floor: "#a85c48",
 };
 /** 一擊有多個音時用哪個音的顏色 */
-const PRIORITY = ["crash", "splash", "snare", "tom1", "tom2", "floor", "cross_stick", "kick", "ride_bell", "ride", "hihat_open", "hihat", "pedal"];
-const CYM_NOTES = new Set(["hihat", "hihat_open", "ride", "ride_bell", "crash", "splash"]);
-const DRUM_NOTES = new Set(["snare", "cross_stick", "tom1", "tom2", "floor"]);
+const PRIORITY = ["crash", "crash2", "china", "splash", "snare", "tom1", "tom_hi_mid", "tom2", "floor", "cross_stick", "kick", "kick_acoustic", "ride_bell", "ride", "hihat_open", "hihat", "pedal"];
+const CYM_NOTES = new Set(["hihat", "hihat_open", "ride", "ride_bell", "crash", "crash2", "china", "splash"]);
+const DRUM_NOTES = new Set(["snare", "cross_stick", "tom1", "tom_hi_mid", "tom2", "floor"]);
+const KICK_NOTES = new Set(["kick", "kick_acoustic"]);
 const PRAISE = ["好！", "讚！", "漂亮！"];
 
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -165,7 +170,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   function kitStrike(notes, at, v = 1) {
     if (!modules.kit) return;
     for (const n of notes) {
-      const kind = n.name === "kick" ? "kick" : CYM_NOTES.has(n.name) ? "cym" : DRUM_NOTES.has(n.name) ? "drum" : null;
+      const kind = KICK_NOTES.has(n.name) ? "kick" : CYM_NOTES.has(n.name) ? "cym" : DRUM_NOTES.has(n.name) ? "drum" : null;
       if (kind) kitQueue.push({ kind, at, v: n.ghost ? 0.4 * v : v });
     }
   }
@@ -413,6 +418,167 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   function shake(ms, amp) {
     shakeUntil = performance.now() + ms;
     shakeAmp = amp * u;
+  }
+
+  // ═══ 歌曲時間軌道（歌曲模式「自由節奏」玩法，songMode/grooveSongPlayer.js）═══
+  //
+  // 與上面的自由模式時間軸是兩套：自由模式照玩家的手速排（拍位置 + 自己量的每拍毫秒），
+  // 這裡照影片時間排 —— 每顆音在歌曲裡的秒數是固定的，光柱照音樂的拍子走。
+  // 玩家照自己的速度打，不會被卡住；只有 fill 會判定跟上沒（只誇不罵，系統補的不扣分）。
+  //
+  // 範圍（一個挑戰）：fill 前一小節 ＋ fill ＋ 下一段第一擊（落點）。
+  // 資料全部來自 songForm（buildSongForm 的輸出）；打擊結果由 grooveSongPlayer 的 hit/tick 回報。
+
+  /** 目前的歌曲（null = 自由模式） */
+  let song = null;
+
+  /** 影片時間 → 歌曲的拍位置（第 1 小節第 1 拍 = 0；對拍後每小節長度不同，逐小節換算） */
+  function songBeatAt(sec) {
+    const bars = song.form.bars;
+    if (sec <= bars[0].startSec) return (sec - bars[0].startSec) / ((bars[0].endSec - bars[0].startSec) / bars[0].beats);
+    let beats = 0;
+    for (const b of bars) {
+      const bs = (b.endSec - b.startSec) / b.beats;
+      if (sec < b.endSec) return beats + (sec - b.startSec) / bs;
+      beats += b.beats;
+    }
+    const last = bars[bars.length - 1];
+    return beats + (sec - last.endSec) / ((last.endSec - last.startSec) / last.beats);
+  }
+  function songBeatSec(sec) {
+    const bars = song.form.bars;
+    const b = bars.find((x) => sec >= x.startSec && sec < x.endSec) ?? bars[sec < bars[0].startSec ? 0 : bars.length - 1];
+    return (b.endSec - b.startSec) / b.beats;
+  }
+
+  function setSong(form) {
+    const sections = form.sections;
+    const items = new Map(); // "si:k" → 項目
+    const all = [];
+    sections.forEach((sec, si) =>
+      sec.steps.forEach((st, k) => {
+        const it = { si, k, time: st.time, notes: toNames(st.notes), fill: sec.kind === "fill", status: null };
+        items.set(`${si}:${k}`, it);
+        all.push(it);
+      }),
+    );
+    const challenges = [];
+    sections.forEach((sec, si) => {
+      if (sec.kind !== "fill") return;
+      const prevBar = form.bars[sec.startBar - 2];
+      const from = prevBar ? prevBar.startSec : sec.startSec;
+      const next = sections[si + 1];
+      const landing = next ? items.get(`${si + 1}:0`) : null;
+      const end = landing ? landing.time : sec.endSec;
+      challenges.push({
+        si,
+        from,
+        fillStart: sec.startSec,
+        fillEnd: sec.endSec,
+        end,
+        landing,
+        items: all.filter((it) => it.time >= from - 1e-6 && it.time <= end + 1e-6),
+        tally: { ok: 0, hit: 0 },
+        done: false,
+      });
+    });
+    song = { form, items, all, challenges, active: null };
+    introId = null;
+    trackAlpha = 0;
+    countText = "";
+    pops.length = 0;
+  }
+
+  function clearSong() {
+    song = null;
+    trackAlpha = 0;
+    introId = null;
+    countText = "";
+    pops.length = 0;
+  }
+
+  /** 影片時間落在哪個挑戰的範圍（前一小節開始 ～ 落點之後一點點）；沒有 → null */
+  function songWin(sec) {
+    return song.challenges.find((c) => sec >= c.from - 0.05 && sec <= c.end + 0.4) ?? null;
+  }
+
+  /** 這一擊跟某顆譜上的音對得上嗎（±TOLERANCE 拍） */
+  function nearStep(sec, steps) {
+    const tol = TOLERANCE * songBeatSec(sec);
+    return steps.some((st) => Math.abs(st.time - sec) <= tol);
+  }
+
+  /**
+   * grooveSongPlayer.hit 的結果（每次打擊）。
+   * groove 段：跟得上音樂（打在譜上某顆附近）才集一般能量，不判定、不跳字。
+   * fill 段：打到的那顆 → 準（±TOLERANCE 拍）= 綠色＋誇獎＋挑戰能量；不準 = 白點、少量能量。
+   */
+  function onSongHit(res, sec) {
+    if (!song || !res) return;
+    const now = performance.now();
+    const notes = toNames(res.notes ?? []);
+    kitStrike(notes, now);
+    const isBurst = bursting(now);
+    if (isBurst) burstFlash = now;
+    const w = songWin(sec);
+    if (res.kind === "fill") {
+      const it = song.items.get(`${res.sectionIndex}:${res.stepIndex}`);
+      if (!it) return;
+      const ok = Math.abs(it.time - sec) <= TOLERANCE * songBeatSec(sec);
+      it.status = ok ? "ok" : "hit";
+      const c = song.challenges.find((x) => x.si === res.sectionIndex);
+      if (c) c.tally[ok ? "ok" : "hit"]++;
+      if (!isBurst) addEnergy(now, modules.track ? (ok ? ENERGY.challenge : ENERGY.challengeMiss) : ok ? ENERGY.groove : 0);
+      if (modules.track && w) {
+        hitFx({ notes: it.notes }, ok, false);
+        praise({ kind: ok ? "ok" : "late" }, true);
+      }
+      return;
+    }
+    if (res.kind === "groove" || res.kind === "loop") {
+      const sec0 = song.form.sections[res.sectionIndex];
+      const ok = sec0 ? nearStep(sec, sec0.steps) : false;
+      if (ok && !isBurst) addEnergy(now, ENERGY.groove);
+      // 落點（挑戰後下一段第一擊）：打到就算完成這次挑戰的收尾，照舊炸一下
+      if (modules.track && w && w.landing && res.sectionIndex === w.landing.si && res.stepIndex === 0) {
+        hitFx({ notes: w.landing.notes }, true, true);
+      } else if (modules.track && w) {
+        hitFx({ notes }, ok, false);
+      }
+    }
+  }
+
+  /** grooveSongPlayer.tick 回報的系統補音（畫面上記成「補」，不扣分、不集能量） */
+  function onSongAuto(list) {
+    if (!song) return;
+    for (const a of list ?? []) {
+      const it = song.items.get(`${a.sectionIndex}:${a.stepIndex}`);
+      if (!it || it.status) continue;
+      it.status = "auto";
+      kitStrike(it.notes, performance.now() + Math.max(0, (a.time - (song.lastSec ?? a.time)) * 1000), 0.4);
+    }
+  }
+
+  /** fill 結束（時間過了 fill 最後）→ 挑戰完成：獎勵＋大字。只報跟上幾下，不提系統補了幾下。 */
+  function songSummary(c) {
+    c.done = true;
+    if (!modules.track) return;
+    addEnergy(performance.now(), ENERGY.clear);
+    const T = trackBox();
+    const sub = [c.tally.ok ? `跟上 ${c.tally.ok} 下` : c.tally.hit ? `打了 ${c.tally.hit} 下` : "", modules.energy ? `能量 +${ENERGY.clear}` : ""]
+      .filter(Boolean)
+      .join("・");
+    pops.length = 0;
+    pops.push({
+      text: `${TERM}完成！`,
+      sub,
+      x: T.lineX,
+      y: T.y0 + T.h * 0.5,
+      t: performance.now(),
+      dur: 1400,
+      size: Math.max(28, Math.min(46 * u, W * 0.044)),
+      color: GOLD_HEX,
+    });
   }
 
   // ═══ 畫面 ═══
@@ -807,9 +973,9 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
   }
 
   /** 軌道正上方的倒數「挑戰 N」（以拍為單位，跟著節奏跳），開始打過門就收掉 */
-  function drawCount(now, w) {
+  function drawCount(now, w, songText) {
     const beatsTo = w ? w.fillPos - posNow(now) : 0;
-    const n = w && beatsTo > 0.01 ? String(Math.ceil(beatsTo - 1e-6)) : "";
+    const n = songText !== undefined ? songText : w && beatsTo > 0.01 ? String(Math.ceil(beatsTo - 1e-6)) : "";
     if (n !== countText) {
       countText = n;
       countT = now;
@@ -833,6 +999,164 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.fillStyle = "#fff";
     ctx.fillText(n, x + ww + 10 * u, y);
     ctx.restore();
+  }
+
+  /**
+   * 歌曲時間的挑戰軌道：外觀同自由模式（drawTrack），位置改照影片時間。
+   * 打擊線 = 現在；右邊是還沒到的音，照音樂的拍子往左移，每拍固定寬（軌道寬的 1/8 → 左右各看到 4 拍）。
+   * 光柱：fill 高、groove 矮而淡、落點最高＋金框。響過的 fill 音留點：準 = 綠、不準 = 白、系統補 = 空心淡圈。
+   */
+  function drawSongTrack(now, sec, c, alpha) {
+    const T0 = trackBox();
+    const it0 = Math.min(1, (now - introT) / 380), slide = (1 - easeOutBack(it0)) * 70 * u;
+    const T = { ...T0, y0: T0.y0 + slide, y: T0.y + slide };
+    const pxBeat = T.w / 8, bNow = songBeatAt(sec);
+    const xOf = (t) => T.lineX + (songBeatAt(t) - bNow) * pxBeat;
+    const beatPulse = Math.max(0, 1 - (bNow - Math.floor(bNow + 1e-6)) / 0.4);
+    const small = Math.max(13, Math.min(16 * u, H * 0.022));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    rrect(T.x, T.y0, T.w, T.h, 10 * u);
+    ctx.fillStyle = "rgba(0,0,0,.6)";
+    ctx.fill();
+    ctx.shadowColor = GOLD_HEX;
+    ctx.shadowBlur = 10 + 16 * beatPulse;
+    ctx.strokeStyle = `rgba(255,210,87,${0.35 + 0.45 * beatPulse})`;
+    ctx.lineWidth = 2 * u;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    rrect(T.x, T.y0, T.w, T.h, 10 * u);
+    ctx.clip();
+    // fill 那一段底色
+    const x0 = xOf(c.fillStart), x1 = xOf(c.fillEnd);
+    const lg = ctx.createLinearGradient(0, T.y0, 0, T.y0 + T.h);
+    lg.addColorStop(0, "rgba(255,210,87,.20)");
+    lg.addColorStop(1, "rgba(255,138,31,.08)");
+    ctx.fillStyle = lg;
+    ctx.fillRect(x0, T.y0, x1 - x0, T.h);
+    // 拍線（小節線粗一點）
+    const bFrom = Math.ceil(songBeatAt(c.from) - 1e-6), bTo = Math.ceil(songBeatAt(c.end) + 1e-6);
+    const beatsPerBar = song.form.bars[0].beats;
+    for (let q = bFrom; q <= bTo; q++) {
+      const x = T.lineX + (q - bNow) * pxBeat;
+      if (x < T.x || x > T.x + T.w) continue;
+      const bar = q % beatsPerBar === 0;
+      ctx.fillStyle = bar ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.1)";
+      ctx.fillRect(x - (bar ? 1 : 0.5) * u, T.y0, (bar ? 2 : 1) * u, T.h);
+    }
+    ctx.font = `800 ${small}px ${FONT}`;
+    ctx.fillStyle = GOLD_HEX;
+    ctx.fillText(TERM, Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
+    // 響過的 fill 音：準 = 綠點、不準 = 白點、系統補 = 空心淡圈
+    for (const it of c.items) {
+      if (!it.fill || !it.status) continue;
+      const x = xOf(it.time);
+      if (x < T.x - 20 * u || x > T.x + T.w + 20 * u) continue;
+      ctx.beginPath();
+      if (it.status === "auto") {
+        ctx.strokeStyle = "rgba(255,255,255,.28)";
+        ctx.lineWidth = 1.5 * u;
+        ctx.arc(x, T.y, 4 * u, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = it.status === "ok" ? OK_HEX : "rgba(255,255,255,.45)";
+        ctx.arc(x, T.y, (it.status === "ok" ? 6 : 4.5) * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 下一顆（還沒到、還沒響）
+    const upcoming = c.items.filter((it) => it.time >= sec - 0.02 && !(it.fill && it.status));
+    const next = upcoming[0] ?? null;
+    // 打擊線：每拍輕輕一跳、打下去閃一下；下一顆快到時染上它的顏色
+    const nx = next ? xOf(next.time) : Infinity;
+    const near = Math.max(0, 1 - Math.max(0, nx - T.lineX) / pxBeat);
+    const fl = Math.max(0, 1 - (now - lineFlash) / 180);
+    const lc = near > 0 && next ? colOf(next.notes) : "#e9e6dc";
+    ctx.shadowColor = lc;
+    ctx.shadowBlur = 12 + 20 * Math.max(near, fl);
+    ctx.fillStyle = fl > 0 ? "#ffffff" : lc;
+    const lw = (3 + 3 * beatPulse + 8 * fl) * u;
+    ctx.fillRect(T.lineX - lw / 2, T.y0, lw, T.h);
+    ctx.shadowBlur = 0;
+    // 光柱
+    const laneH = T.h - 16 * u;
+    for (let i = upcoming.length - 1; i >= 0; i--) {
+      const it = upcoming[i], x = xOf(it.time);
+      if (x > T.x + T.w + 40) continue;
+      const land = it === c.landing, col = colOf(it.notes);
+      const cc = Math.max(0, Math.min(1, 1 - (x - T.lineX) / (1.5 * pxBeat)));
+      const pop = Math.min(1, Math.max(0, (now - introT - c.items.indexOf(it) * 40) / 220));
+      const e = easeOutBack(pop);
+      if (e <= 0) continue;
+      const hh = laneH * (land ? 1 : it.fill ? 0.72 : 0.34) * e;
+      const bw = (land ? 16 : it.fill ? 12 : 7) * u;
+      ctx.globalAlpha = alpha * (it.fill || land ? 0.75 + 0.25 * cc : 0.55);
+      ctx.shadowColor = col;
+      ctx.shadowBlur = it.fill || land ? 8 + 22 * cc + (it === next ? 10 : 0) : 0;
+      ctx.fillStyle = col;
+      rrect(x - bw / 2, T.y - hh / 2, bw, hh, bw / 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * cc})`;
+      ctx.fillRect(x - u, T.y - hh / 2 + bw / 2, 2 * u, Math.max(0, hh - bw));
+      if (land) {
+        ctx.strokeStyle = GOLD_HEX;
+        ctx.lineWidth = 2 * u;
+        ctx.shadowColor = GOLD_HEX;
+        ctx.shadowBlur = 10 + 8 * beatPulse;
+        rrect(x - bw / 2 - 6 * u, T.y - hh / 2 - 2 * u, bw + 12 * u, hh + 4 * u, (bw + 12 * u) / 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+    }
+    ctx.globalAlpha = alpha;
+    // 落下的打擊記號：從上一顆到下一顆之間加速落下，碰到光柱 = 音樂上的那一刻
+    if (next && (next.fill || next === c.landing)) {
+      const prevT = c.items.filter((it) => it.time < next.time).map((it) => it.time).pop() ?? next.time - songBeatSec(sec);
+      const iv = Math.max(0.05, next.time - prevT), prog = Math.max(0, Math.min(1, 1 - (next.time - sec) / iv)), drop = prog * prog;
+      const col = colOf(next.notes), nh = laneH * (next === c.landing ? 1 : 0.72);
+      const yTop = T.y0 + 4 * u, yHit = T.y - nh / 2 - 4 * u, yy = yTop + (yHit - yTop) * drop;
+      ctx.globalAlpha = alpha * (0.35 + 0.65 * prog);
+      ctx.fillStyle = col;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(T.lineX - 11 * u, yy - 12 * u);
+      ctx.lineTo(T.lineX + 11 * u, yy - 12 * u);
+      ctx.lineTo(T.lineX, yy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = alpha;
+    }
+    // 進場白光＋「挑戰來了！」
+    const fa = Math.max(0, 0.55 * (1 - (now - introT) / 420));
+    if (fa > 0) {
+      ctx.globalAlpha = fa;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(T.x, T.y0, T.w, T.h);
+    }
+    const bt = (now - introT) / 1100;
+    if (bt < 1) {
+      const e = bt < 0.25 ? easeOutBack(bt / 0.25) : 1, fade = bt > 0.7 ? 1 - (bt - 0.7) / 0.3 : 1;
+      const bx = T.x + T.w * (0.15 + 0.35 * Math.min(1, bt / 0.25)) + bt * 60 * u;
+      ctx.globalAlpha = alpha * fade;
+      ctx.font = `900 ${Math.max(1, Math.round(T.h * 0.34 * e))}px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "#ff8a1f";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = GOLD_HEX;
+      ctx.fillText(`${TERM}來了！`, bx, T.y);
+    }
+    ctx.restore();
+  }
+
+  /** 歌曲時間的倒數「挑戰 N」：到 fill 開始還有幾拍（照音樂的拍子跳），fill 一開始就收掉 */
+  function songCountText(sec, c) {
+    if (!c) return "";
+    const beatsTo = songBeatAt(c.fillStart) - songBeatAt(sec);
+    return beatsTo > 0.01 ? String(Math.min(WARN_BEATS, Math.ceil(beatsTo - 1e-6))) : "";
   }
 
   function drawPops(now) {
@@ -949,6 +1273,34 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
 
   let lastFrame = 0, wasActive = false, errorLogged = false;
 
+  /** 歌曲模式的一幀：軌道照影片時間；fill 結束就結算挑戰 */
+  function drawSongFrame(now, dt, isBurst) {
+    const sec = song.lastSec;
+    const c = modules.track && sec !== null ? songWin(sec) : null;
+    for (const ch of song.challenges) {
+      if (!ch.done && sec !== null && sec >= ch.fillEnd) {
+        // seek 跳過的挑戰（一下都沒打）不結算
+        if (ch.tally.ok + ch.tally.hit > 0) songSummary(ch);
+        else ch.done = true;
+      }
+    }
+    trackAlpha = Math.max(0, Math.min(1, trackAlpha + (c ? dt * 5 : -dt * 3)));
+    if (c) {
+      song.active = c;
+      if (c.si !== introId) {
+        introId = c.si;
+        introT = now;
+        pops.length = 0;
+      }
+    }
+    if (modules.track && trackAlpha > 0 && song.active && sec !== null) drawSongTrack(now, sec, song.active, trackAlpha);
+    drawParticles(now, dt);
+    if (modules.energy) drawEnergy(now, dt, isBurst);
+    if (modules.track) drawCount(now, null, sec !== null ? songCountText(sec, c) : "");
+    drawPops(now);
+    setShake(now);
+  }
+
   function draw(now) {
     const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
     lastFrame = now;
@@ -970,6 +1322,11 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     if (modules.kit) {
       updateBody(now);
       drawKit(now);
+    }
+
+    if (song) {
+      drawSongFrame(now, dt, isBurst);
+      return;
     }
 
     const w = modules.track ? activeWin(now) : null;
@@ -1002,8 +1359,12 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       }
     },
 
-    /** 每幀（main.js hudLoop）。active = 現在該不該顯示（節奏循環、沒有歌曲、鏡頭開著） */
-    frame(now, active) {
+    /**
+     * 每幀（main.js hudLoop）。active = 現在該不該顯示（節奏循環或自由節奏歌曲、鏡頭開著）。
+     * songSec = 歌曲模式的影片時間（秒）；自由模式不傳。
+     */
+    frame(now, active, songSec) {
+      if (song) song.lastSec = Number.isFinite(songSec) ? songSec : null;
       if (!active) {
         if (wasActive) {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1024,6 +1385,49 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     },
 
     getModules: () => ({ ...modules }),
+
+    /** 進入歌曲「自由節奏」玩法：軌道改照影片時間（form = songForm.buildSongForm 的輸出） */
+    setSong(form) {
+      try {
+        setSong(form);
+      } catch (e) {
+        perfLog.log("error", "grooveHud", `setSong 失敗：${e?.message}`);
+        song = null;
+      }
+    },
+    /** 離開歌曲：回到自由模式的時間軸 */
+    clearSong,
+    /** grooveSongPlayer.hit 的結果；sec = 打擊時的影片時間 */
+    onSongHit(res, sec) {
+      try {
+        onSongHit(res, sec);
+      } catch (e) {
+        if (!errorLogged) perfLog.log("error", "grooveHud", `onSongHit 失敗：${e?.message}`);
+        errorLogged = true;
+      }
+    },
+    /** grooveSongPlayer.tick 回報的補音 */
+    onSongAuto(list) {
+      try {
+        onSongAuto(list);
+      } catch (e) {
+        if (!errorLogged) perfLog.log("error", "grooveHud", `onSongAuto 失敗：${e?.message}`);
+        errorLogged = true;
+      }
+    },
+    /** seek 之後：已經過去的挑戰不再結算，之後的重新開始 */
+    songResync(sec) {
+      if (!song) return;
+      for (const it of song.all) if (it.time >= sec) it.status = null;
+      for (const c of song.challenges) {
+        c.done = c.fillEnd <= sec;
+        if (c.fillStart >= sec) c.tally = { ok: 0, hit: 0 };
+      }
+      song.active = null;
+      introId = null;
+      trackAlpha = 0;
+      pops.length = 0;
+    },
 
     /** 開關模塊。關掉時把那個模塊已經在畫面上的東西一次收乾淨 */
     setModule(key, on) {

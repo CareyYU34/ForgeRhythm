@@ -7,6 +7,8 @@
  *   原始素材檔名含中文（月亮代表我的心_h264.mp4），fetch 必須 encodeURI
  *   才不會失敗。改名後這個陷阱直接消失。
  *
+ * hidden: true —— 暫不出現在歌單（還在調整的歌），資料保留，拿掉這行就恢復。
+ *
  * ⚠ bpm / noteCount / duration 僅供清單顯示，避免點擊前就得載入 JSON。
  *   發聲用的數值一律以 chartLoader 的解析結果為準，兩邊不一致時以後者為對。
  */
@@ -15,6 +17,8 @@ export const SONG_LIBRARY = [
   {
     id: "moon",
     title: "月亮代表我的心",
+    /** 2026-12-20 暫時隱藏：有伴奏時的音量平衡還要調整 */
+    hidden: true,
     video: "./assets/songs/moon/video.mp4",
     chart: "./assets/songs/moon/chart.json",
     /** 無縮圖時清單顯示占位方塊 */
@@ -30,6 +34,8 @@ export const SONG_LIBRARY = [
      */
     id: "latin",
     title: "中南美",
+    /** 2026-12-20 暫時隱藏：有伴奏時的音量平衡還要調整 */
+    hidden: true,
     mode: "part",
     chart: "./assets/songs/latin/chart.json",
     /**
@@ -42,5 +48,24 @@ export const SONG_LIBRARY = [
     bpm: 60,
     noteCount: 471,
     duration: "—",
+  },
+  {
+    /**
+     * 自由節奏玩法：打一下走一步（照鼓譜每一小節），段落照影片時間換；
+     * fill 照歌曲時間開始，沒打到的系統小聲補上。背景是去鼓版影片。
+     * ⚠ mode:"grooveSong" 讓 main.js 分派到 grooveSongSession。
+     * ⚠ form = analyze-drum-form --json 的輸出（需 1.0.1 以上：小節要有 startSec）。
+     *   譜面重新對拍後要重產 form.json。
+     */
+    id: "flymetothemoon-groove",
+    title: "Fly Me To The Moon",
+    mode: "grooveSong",
+    video: "./assets/songs/flymetothemoon/video_nodrums.mp4",
+    chart: "./assets/songs/flymetothemoon/chart.json",
+    form: "./assets/songs/flymetothemoon/form.json",
+    cover: null,
+    bpm: 124,
+    noteCount: 863,
+    duration: "2:27",
   },
 ];

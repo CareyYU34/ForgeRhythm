@@ -244,6 +244,16 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
   let backingGain = null;
   let backingBusGain = 1;
 
+  /**
+   * 伴奏避讓（打擊音的第二級音量）：masterGain → duckGain → destination。
+   *
+   * 有背景音樂（歌曲／分部／自由節奏）時，打擊聲自動壓低，否則鼓蓋過歌曲、聽不到伴奏。
+   * 與 setOutputVolume（使用者自己調的打擊音量）分開相乘 —— 使用者的設定不被改寫，
+   * 離開歌曲時只要把避讓設回 1。引導音、背景分部不經過這裡。
+   */
+  let duckGain = null;
+  let duckLevel = 1;
+
   let ready = false;
 
   /**
@@ -301,7 +311,10 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
 
       masterGain = audioCtx.createGain();
       masterGain.gain.value = 1; //fallback value
-      masterGain.connect(audioCtx.destination);
+      duckGain = audioCtx.createGain();
+      duckGain.gain.value = duckLevel;
+      masterGain.connect(duckGain);
+      duckGain.connect(audioCtx.destination);
 
       cueGain = audioCtx.createGain();
       cueGain.gain.value = cueBusGain;
@@ -576,6 +589,17 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     if (cueGain) cueGain.gain.value = cueBusGain;
   }
 
+  /**
+   * 伴奏避讓：有背景音樂時把所有打擊聲乘上 level（1 = 不避讓）。
+   * 每幀呼叫也無妨：值沒變就不動節點；變了用短淡入淡出（約 50 ms），不會喀一聲。
+   */
+  function setHitDuck(level = 1) {
+    const v = Math.max(0, level);
+    if (v === duckLevel) return;
+    duckLevel = v;
+    if (duckGain) duckGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.05);
+  }
+
   /** 背景分部匯流排總增益。與 setOutputVolume / setCueVolume 完全獨立。 */
   function setBackingVolume(gainValue = 1) {
     backingBusGain = Math.max(0, gainValue);
@@ -609,6 +633,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     scheduleCue,
     setCueVolume,
     setBackingVolume,
+    setHitDuck,
     cancelScheduled,
     now,
     isReady,
