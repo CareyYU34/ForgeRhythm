@@ -12,13 +12,15 @@
  *      玩家落後沒打完的部分直接捨棄 —— 段落永遠跟音樂對齊。
  *   3. fill 段：照歌曲時間開始，不能提早（fill 小節開始前都還在打 groove）。
  *      · 打一下 → 立刻響「下一顆還沒響的 fill 音」，但它最多只能比譜面早 GROOVE_SONG_CLAIM_BEATS 拍；
- *        再早就只響提示音、不搶音（fill 不會超前音樂太多）。
+ *        再早就不出聲、不搶音（fill 不會超前音樂太多）。
  *      · 玩家沒打到、時間到了 → 系統在譜面時間小聲補上（GROOVE_SONG_AUTO_GAIN）。
  *        fill 不縮減：每顆都還是要玩家打，只有時間到了還沒打到的才補。
  *      · 打晚了一點（GROOVE_SONG_LATE_GRACE_SEC 內）→ 算打到剛剛補的那顆：補音還沒響就取消、
  *        改成玩家這一下大聲響；已經響了就只記成打到（不重複響）。不然晚一點點的打擊會去搶下一顆，
  *        之後每一下都提早、一路錯下去。
- *   4. 第一段之前（前奏閘門）：只響提示音，與歌曲模式一致。
+ *   4. 第一段之前（前導倒數期間）：不出聲。
+ *   ⚠ 這個玩法不響節拍器提示音（照譜打的「有反應但不算數」那一下）：
+ *     蓋在伴奏上很影響聽感（使用者實測 2026-12-20）。前導倒數的節拍器在 session，不受影響。
  *
  * ═══ 時間紀律 ═══
  *
@@ -41,7 +43,7 @@ import { TUNING } from "./tuning.js";
 /**
  * @param {Object} deps
  * @param {Object} deps.form   songForm.buildSongForm 的輸出
- * @param {Object} deps.audio  audioEngine（用 playMidi、playMidiAt、scheduleCue、now）
+ * @param {Object} deps.audio  audioEngine（用 playMidi、playMidiAt、now）
  */
 export function createGrooveSongPlayer({ form, audio }) {
   const { sections, grooves, bars } = form;
@@ -76,13 +78,6 @@ export function createGrooveSongPlayer({ form, audio }) {
     return (b.endSec - b.startSec) / b.beats;
   }
 
-  function cue() {
-    audio.scheduleCue(audio.now() + 0.001, {
-      id: TUNING.CUE_SAMPLE_ID_NORMAL,
-      gain: TUNING.PREROLL_CUE_GAIN,
-    });
-  }
-
   /**
    * 照譜面力度響（這首 0.5–0.76：hi-hat 輕、重拍重）；補音再乘 AUTO_GAIN。
    * 有伴奏時的整體壓低在 audioEngine 的伴奏避讓（TUNING.SONG_HIT_DUCK），不在這裡。
@@ -104,7 +99,6 @@ export function createGrooveSongPlayer({ form, audio }) {
     const si = sectionAt(nowSec);
     if (si < 0) {
       stats.preroll++;
-      cue();
       return { kind: "pre", sectionIndex: -1, stepIndex: null, notes: [], sectionChanged: false };
     }
 
@@ -166,9 +160,8 @@ export function createGrooveSongPlayer({ form, audio }) {
       stats.fillHit++;
       return { kind: "fill", sectionIndex: si, stepIndex: j, notes: sec.steps[j].notes, sectionChanged };
     }
-    // 太早（或這段 fill 已經全部響完）：有反應但不搶音
+    // 太早（或這段 fill 已經全部響完）：不出聲、不搶音
     stats.fillEarly++;
-    cue();
     return { kind: "fillEarly", sectionIndex: si, stepIndex: null, notes: [], sectionChanged };
   }
 

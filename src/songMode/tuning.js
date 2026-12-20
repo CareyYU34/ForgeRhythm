@@ -204,8 +204,15 @@ export const TUNING = {
   /**
    * 自由節奏：姿態就緒到第 1 下前導節拍器之間留多久（秒）。
    * 太短會跟「請站進鏡頭」消失擠在同一瞬間，玩家還沒意識到要開始。
+   * 0.6 → 1.5：實測準備時間不夠（2026-12-20）。
    */
-  GROOVE_SONG_COUNTIN_DELAY_SEC: 0.6,
+  GROOVE_SONG_COUNTIN_DELAY_SEC: 1.5,
+
+  /**
+   * 自由節奏：前導倒數幾小節（每小節照第一小節的拍數，這首 4 拍）。
+   * 1 小節（約 2 秒）實測太趕；2 小節 = 8 下、畫面 8→1，約 3.9 秒。
+   */
+  GROOVE_SONG_COUNTIN_BARS: 2,
   GROOVE_SONG_AUTO_GAIN: 0.6,
 
   /**

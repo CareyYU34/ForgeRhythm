@@ -9,8 +9,9 @@
  * 不同的地方：
  *   · 沒有 sequencer / barGrid / 格線 —— 打擊交給 grooveSongPlayer（打一下走一步，段落照影片時間）。
  *   · 前導倒數放在「影片開始之前」：這首歌第一小節在 0.39 秒就開始，影片裡塞不下 count-in，
- *     所以姿態就緒後先響 CUE_COUNT 下節拍器（第一小節的速度）、畫面倒數 4/3/2/1，
- *     再開始播影片，讓第一小節剛好接在最後一下之後。倒數期間的打擊只響提示音（第一段之前）。
+ *     所以姿態就緒後先響 GROOVE_SONG_COUNTIN_BARS 小節的節拍器（第一小節的速度，每小節第一拍重音）、
+ *     畫面倒數（2 小節 = 8/7/…/1），
+ *     再開始播影片，讓第一小節剛好接在最後一下之後。倒數期間的打擊不出聲（第一段之前）。
  *   · 畫面是 grooveHud 的歌曲時間軌道（setSong / onSongHit / onSongAuto）。
  *
  * ═══ 時間紀律（同 songSession）═══
@@ -79,25 +80,27 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
       return;
     }
 
-    // ── 前導倒數：CUE_COUNT 下，第一小節的拍速 ──
+    // ── 前導倒數：COUNTIN_BARS 小節，第一小節的拍速 ──
     const bar1 = form.bars[0];
     const beatSec = (bar1.endSec - bar1.startSec) / bar1.beats;
-    const n = TUNING.CUE_COUNT;
+    const n = Math.max(1, TUNING.GROOVE_SONG_COUNTIN_BARS) * bar1.beats;
     const a0 = audio.now() + TUNING.GROOVE_SONG_COUNTIN_DELAY_SEC;
     const cues = [];
     for (let k = 0; k < n; k++) {
+      const accent = k % bar1.beats === 0;
       audio.scheduleCue(a0 + k * beatSec, {
-        id: k === 0 ? TUNING.CUE_SAMPLE_ID_ACCENT : TUNING.CUE_SAMPLE_ID_NORMAL,
-        gain: k === 0 ? TUNING.CUE_ACCENT_GAIN : TUNING.CUE_NORMAL_GAIN,
+        id: accent ? TUNING.CUE_SAMPLE_ID_ACCENT : TUNING.CUE_SAMPLE_ID_NORMAL,
+        gain: accent ? TUNING.CUE_ACCENT_GAIN : TUNING.CUE_NORMAL_GAIN,
       });
-      // 格式同 cueTrack：t = 虛擬時間（ms），display = CUE_COUNT − beat + 1
-      cues.push({ t: k * beatSec * 1000, accent: k === 0, beat: k + 1 });
+      // 格式同 cueTrack：songUI 顯示 CUE_COUNT − beat + 1。
+      // beat 往前推成負數，讓顯示從 n 倒數到 1（例：8 下 → 8,7,…,1）
+      cues.push({ t: k * beatSec * 1000, accent, beat: k + 1 - (n - TUNING.CUE_COUNT) });
     }
     songUI.setCues(cues, n * beatSec * 1000);
 
     // 第一小節（影片 bar1.startSec 秒）落在第 n+1 拍 → 影片要在那之前 bar1.startSec 秒開始播
     const playAt = a0 + n * beatSec - bar1.startSec - (transport.getCurrentTime() ?? 0);
-    countIn = { a0, beatSec, timer: null };
+    countIn = { a0, beatSec, beats: n, timer: null };
     countIn.timer = setTimeout(
       () => {
         if (countIn) countIn.timer = null;
@@ -230,7 +233,7 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     if (countIn) {
       const v = (audio.now() - countIn.a0) * 1000;
       songUI.updateCountdown(v);
-      if (v > (TUNING.CUE_COUNT * countIn.beatSec * 1000) + TUNING.COUNTDOWN_GO_HOLD_MS + 100) {
+      if (v > (countIn.beats * countIn.beatSec * 1000) + TUNING.COUNTDOWN_GO_HOLD_MS + 100) {
         clearCountIn();
         songUI.setCues([], Infinity);
       }
