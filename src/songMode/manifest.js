@@ -68,4 +68,20 @@ export const SONG_LIBRARY = [
     noteCount: 863,
     duration: "2:27",
   },
+  {
+    /**
+     * 自由節奏玩法（同上）。原曲約 62 BPM（MIDI 標 70）；鼓譜第 41 小節（2/4 空小節）原曲沒有，
+     * chart.json 已拿掉，之後的小節號 = 鼓譜小節號 −1。副歌的 groove／fill 是人工標在 form.json。
+     */
+    id: "tinghai-groove",
+    title: "聽海",
+    mode: "grooveSong",
+    video: "./assets/songs/tinghai/video_nodrums.mp4",
+    chart: "./assets/songs/tinghai/chart.json",
+    form: "./assets/songs/tinghai/form.json",
+    cover: null,
+    bpm: 62,
+    noteCount: 460,
+    duration: "5:17",
+  },
 ];

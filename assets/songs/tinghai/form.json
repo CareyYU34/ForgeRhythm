@@ -1,0 +1,1198 @@
+{
+  "file": "assets/songs/tinghai/chart.json",
+  "offset": 0,
+  "ppq": 480,
+  "expandedEmptyBars": [],
+  "grooves": [
+    {
+      "name": "A",
+      "coreBar": 5,
+      "hits": [
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36"
+      ],
+      "sections": [
+        {
+          "startBar": 1,
+          "endBar": 17,
+          "startSec": 9.6201,
+          "endSec": 75.329
+        },
+        {
+          "startBar": 41,
+          "endBar": 48,
+          "startSec": 164.4918,
+          "endSec": 195.4279
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "coreBar": 19,
+      "hits": [
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "Kick@0",
+        "Kick@21",
+        "Kick@24",
+        "XStick@12",
+        "XStick@36"
+      ],
+      "sections": [
+        {
+          "startBar": 18,
+          "endBar": 24,
+          "startSec": 75.329,
+          "endSec": 102.4389
+        },
+        {
+          "startBar": 49,
+          "endBar": 55,
+          "startSec": 195.4279,
+          "endSec": 222.522
+        }
+      ]
+    },
+    {
+      "name": "C",
+      "coreBar": 27,
+      "hits": [
+        "Kick@0",
+        "Kick@21",
+        "Kick@24",
+        "Snare@12",
+        "Snare@36"
+      ],
+      "sections": [
+        {
+          "startBar": 26,
+          "endBar": 39,
+          "startSec": 106.3244,
+          "endSec": 160.547
+        },
+        {
+          "startBar": 57,
+          "endBar": 70,
+          "startSec": 226.4079,
+          "endSec": 280.61
+        }
+      ]
+    }
+  ],
+  "fills": [
+    {
+      "startBar": 25,
+      "endBar": 25,
+      "startSec": 102.4389,
+      "endSec": 106.3244
+    },
+    {
+      "startBar": 29,
+      "endBar": 29,
+      "startSec": 117.9633,
+      "endSec": 121.8289
+    },
+    {
+      "startBar": 33,
+      "endBar": 33,
+      "startSec": 133.441,
+      "endSec": 137.3157
+    },
+    {
+      "startBar": 37,
+      "endBar": 37,
+      "startSec": 148.9301,
+      "endSec": 152.8007
+    },
+    {
+      "startBar": 40,
+      "endBar": 40,
+      "startSec": 160.547,
+      "endSec": 164.4918
+    },
+    {
+      "startBar": 56,
+      "endBar": 56,
+      "startSec": 222.522,
+      "endSec": 226.4079
+    },
+    {
+      "startBar": 60,
+      "endBar": 60,
+      "startSec": 238.0412,
+      "endSec": 241.9117
+    },
+    {
+      "startBar": 64,
+      "endBar": 64,
+      "startSec": 253.523,
+      "endSec": 257.3977
+    },
+    {
+      "startBar": 68,
+      "endBar": 68,
+      "startSec": 269.0098,
+      "endSec": 272.8845
+    },
+    {
+      "startBar": 71,
+      "endBar": 71,
+      "startSec": 280.61,
+      "endSec": 284.57
+    }
+  ],
+  "bars": [
+    {
+      "bar": 1,
+      "startTick": 0,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 9.6201,
+      "endSec": 13.4576,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 2,
+      "startTick": 1920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 13.4576,
+      "endSec": 17.3157,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 3,
+      "startTick": 3840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 17.3157,
+      "endSec": 21.166,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 4,
+      "startTick": 5760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 21.166,
+      "endSec": 25.0172,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 5,
+      "startTick": 7680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 25.0172,
+      "endSec": 28.9263,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 6,
+      "startTick": 9600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 28.9263,
+      "endSec": 32.8052,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 7,
+      "startTick": 11520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 32.8052,
+      "endSec": 36.6868,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 8,
+      "startTick": 13440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 36.6868,
+      "endSec": 40.554,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 9,
+      "startTick": 15360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 40.554,
+      "endSec": 44.4174,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 10,
+      "startTick": 17280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 44.4174,
+      "endSec": 48.2525,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 11,
+      "startTick": 19200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 48.2525,
+      "endSec": 52.0843,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 12,
+      "startTick": 21120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 52.0843,
+      "endSec": 55.9558,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 13,
+      "startTick": 23040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 55.9558,
+      "endSec": 59.881,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 14,
+      "startTick": 24960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 59.881,
+      "endSec": 63.7395,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 15,
+      "startTick": 26880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 63.7395,
+      "endSec": 67.6415,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 16,
+      "startTick": 28800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 67.6415,
+      "endSec": 71.4358,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 17,
+      "startTick": 30720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 71.4358,
+      "endSec": 75.329,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 18,
+      "startTick": 32640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 75.329,
+      "endSec": 79.1956,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 19,
+      "startTick": 34560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 79.1956,
+      "endSec": 83.0676,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 20,
+      "startTick": 36480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 83.0676,
+      "endSec": 86.9382,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 21,
+      "startTick": 38400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 86.9382,
+      "endSec": 90.8097,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 22,
+      "startTick": 40320,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 90.8097,
+      "endSec": 94.6803,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 23,
+      "startTick": 42240,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 94.6803,
+      "endSec": 98.5479,
+      "groove": "B",
+      "label": "點綴",
+      "diff": [
+        "Kick@12",
+        "Kick@21",
+        "XStick@12"
+      ]
+    },
+    {
+      "bar": 24,
+      "startTick": 44160,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 98.5479,
+      "endSec": 102.4389,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 25,
+      "startTick": 46080,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 102.4389,
+      "endSec": 106.3244,
+      "groove": "B",
+      "label": "fill",
+      "diff": [
+        "Kick@6",
+        "Snare@6",
+        "Kick@12",
+        "Snare@12",
+        "Kick@18",
+        "Snare@18",
+        "Snare@24",
+        "Kick@27",
+        "Snare@27",
+        "Snare@33",
+        "Snare@35",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "Kick@0",
+        "Kick@21",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 26,
+      "startTick": 48000,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 106.3244,
+      "endSec": 110.2202,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 27,
+      "startTick": 49920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 110.2202,
+      "endSec": 114.0877,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 28,
+      "startTick": 51840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 114.0877,
+      "endSec": 117.9633,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 29,
+      "startTick": 53760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 117.9633,
+      "endSec": 121.8289,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@27",
+        "Snare@33",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 30,
+      "startTick": 55680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 121.8289,
+      "endSec": 125.7021,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 31,
+      "startTick": 57600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 125.7021,
+      "endSec": 129.5736,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 32,
+      "startTick": 59520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 129.5736,
+      "endSec": 133.441,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 33,
+      "startTick": 61440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 133.441,
+      "endSec": 137.3157,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@33",
+        "Snare@35",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 34,
+      "startTick": 63360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 137.3157,
+      "endSec": 141.183,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 35,
+      "startTick": 65280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 141.183,
+      "endSec": 145.0577,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 36,
+      "startTick": 67200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 145.0577,
+      "endSec": 148.9301,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 37,
+      "startTick": 69120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 148.9301,
+      "endSec": 152.8007,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@27",
+        "Snare@33",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 38,
+      "startTick": 71040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 152.8007,
+      "endSec": 156.6811,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 39,
+      "startTick": 72960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 156.6811,
+      "endSec": 160.547,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 40,
+      "startTick": 74880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 160.547,
+      "endSec": 164.4918,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@4",
+        "Tom@4",
+        "Snare@8",
+        "Tom@8",
+        "Tom@12",
+        "Tom@16",
+        "Tom@20",
+        "Tom@24",
+        "Crash@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "Kick@0",
+        "Kick@21",
+        "Kick@24",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 41,
+      "startTick": 76800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 164.4918,
+      "endSec": 168.3946,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 42,
+      "startTick": 78720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 168.3946,
+      "endSec": 172.253,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 43,
+      "startTick": 80640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 172.253,
+      "endSec": 176.093,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 44,
+      "startTick": 82560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 176.093,
+      "endSec": 179.9729,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 45,
+      "startTick": 84480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 179.9729,
+      "endSec": 183.844,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 46,
+      "startTick": 86400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 183.844,
+      "endSec": 187.7509,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 47,
+      "startTick": 88320,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 187.7509,
+      "endSec": 191.5832,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 48,
+      "startTick": 90240,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 191.5832,
+      "endSec": 195.4279,
+      "groove": "A",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 49,
+      "startTick": 92160,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 195.4279,
+      "endSec": 199.2722,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 50,
+      "startTick": 94080,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 199.2722,
+      "endSec": 203.1487,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 51,
+      "startTick": 96000,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 203.1487,
+      "endSec": 207.0193,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 52,
+      "startTick": 97920,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 207.0193,
+      "endSec": 210.8917,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 53,
+      "startTick": 99840,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 210.8917,
+      "endSec": 214.7631,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 54,
+      "startTick": 101760,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 214.7631,
+      "endSec": 218.6325,
+      "groove": "B",
+      "label": "點綴",
+      "diff": [
+        "Kick@12",
+        "Kick@21",
+        "XStick@12"
+      ]
+    },
+    {
+      "bar": 55,
+      "startTick": 103680,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 218.6325,
+      "endSec": 222.522,
+      "groove": "B",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 56,
+      "startTick": 105600,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 222.522,
+      "endSec": 226.4079,
+      "groove": "B",
+      "label": "fill",
+      "diff": [
+        "Kick@6",
+        "Snare@6",
+        "Kick@12",
+        "Snare@12",
+        "Kick@18",
+        "Snare@18",
+        "Snare@24",
+        "Kick@27",
+        "Snare@27",
+        "Snare@33",
+        "Snare@35",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "Kick@0",
+        "Kick@21",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 57,
+      "startTick": 107520,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 226.4079,
+      "endSec": 230.2966,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 58,
+      "startTick": 109440,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 230.2966,
+      "endSec": 234.1697,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 59,
+      "startTick": 111360,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 234.1697,
+      "endSec": 238.0412,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 60,
+      "startTick": 113280,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 238.0412,
+      "endSec": 241.9117,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@27",
+        "Snare@33",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 61,
+      "startTick": 115200,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 241.9117,
+      "endSec": 245.785,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 62,
+      "startTick": 117120,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 245.785,
+      "endSec": 249.6565,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 63,
+      "startTick": 119040,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 249.6565,
+      "endSec": 253.523,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 64,
+      "startTick": 120960,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 253.523,
+      "endSec": 257.3977,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@33",
+        "Snare@35",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 65,
+      "startTick": 122880,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 257.3977,
+      "endSec": 261.265,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 66,
+      "startTick": 124800,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 261.265,
+      "endSec": 265.1365,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 67,
+      "startTick": 126720,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 265.1365,
+      "endSec": 269.0098,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 68,
+      "startTick": 128640,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 269.0098,
+      "endSec": 272.8845,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@12",
+        "Snare@27",
+        "Snare@33",
+        "Kick@36",
+        "Snare@36",
+        "Tom@39",
+        "Tom@42",
+        "Tom@45",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 69,
+      "startTick": 130560,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 272.8845,
+      "endSec": 276.75,
+      "groove": "C",
+      "label": "段落開頭",
+      "diff": [
+        "Crash@0",
+        "Snare@12",
+        "Snare@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "XStick@12",
+        "XStick@36"
+      ]
+    },
+    {
+      "bar": 70,
+      "startTick": 132480,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 276.75,
+      "endSec": 280.61,
+      "groove": "C",
+      "label": "groove",
+      "diff": []
+    },
+    {
+      "bar": 71,
+      "startTick": 134400,
+      "ticks": 1920,
+      "beats": 4,
+      "startSec": 280.61,
+      "endSec": 284.57,
+      "groove": "C",
+      "label": "fill",
+      "diff": [
+        "Snare@4",
+        "Tom@4",
+        "Snare@8",
+        "Tom@8",
+        "Tom@12",
+        "Tom@16",
+        "Tom@20",
+        "Tom@24",
+        "Crash@36",
+        "HHclose@0",
+        "HHclose@12",
+        "HHclose@24",
+        "HHclose@36",
+        "Kick@0",
+        "Kick@21",
+        "Kick@24",
+        "XStick@12",
+        "XStick@36"
+      ]
+    }
+  ],
+  "note": "副歌（C）由人工標註：analyze-drum-form 的「連續 3 小節相同」規則抓不到每 4 小節就有 crash／過門的副歌。小節號為 chart 的（鼓譜第 41 小節 2/4 空小節已拿掉，之後 = 鼓譜小節號 −1）。"
+}

@@ -82,12 +82,14 @@ const DRUM_COLOR = {
   tom1: "#d98a6a",
   tom_hi_mid: "#cc7d62",
   tom2: "#c0705a",
+  tom_low: "#b46651",
   floor: "#a85c48",
+  snare2: "#63ab8e",
 };
 /** 一擊有多個音時用哪個音的顏色 */
-const PRIORITY = ["crash", "crash2", "china", "splash", "snare", "tom1", "tom_hi_mid", "tom2", "floor", "cross_stick", "kick", "kick_acoustic", "ride_bell", "ride", "hihat_open", "hihat", "pedal"];
+const PRIORITY = ["crash", "crash2", "china", "splash", "snare", "snare2", "tom1", "tom_hi_mid", "tom2", "tom_low", "floor", "cross_stick", "kick", "kick_acoustic", "ride_bell", "ride", "hihat_open", "hihat", "pedal"];
 const CYM_NOTES = new Set(["hihat", "hihat_open", "ride", "ride_bell", "crash", "crash2", "china", "splash"]);
-const DRUM_NOTES = new Set(["snare", "cross_stick", "tom1", "tom_hi_mid", "tom2", "floor"]);
+const DRUM_NOTES = new Set(["snare", "snare2", "cross_stick", "tom1", "tom_hi_mid", "tom2", "tom_low", "floor"]);
 const KICK_NOTES = new Set(["kick", "kick_acoustic"]);
 const PRAISE = ["好！", "讚！", "漂亮！"];
 

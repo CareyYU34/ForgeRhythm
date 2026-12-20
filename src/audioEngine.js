@@ -83,6 +83,10 @@ export const SOUND_LIBRARY = [
   // GM 48 Hi-Mid Tom（介於 50 高音與 47 中音之間）
   { id: "tom_hi_mid", label: "中高音鼓 Hi-Mid Tom", url: "./assets/sounds/48_Standard Tom 2.wav" },
   { id: "tom2", label: "中音鼓 Tom 2", url: "./assets/sounds/47_Tom 2.wav" },
+  // GM 45 Low Tom（介於 47 中音與 41/43 落地鼓之間）
+  { id: "tom_low", label: "低音鼓 Low Tom", url: "./assets/sounds/45_Standard Tom 4.wav" },
+  // GM 40 Electric Snare（副小鼓，聽海的過門用）
+  { id: "snare2", label: "小鼓 2 Snare 2", url: "./assets/sounds/40_Standard Snare 3.wav" },
   {
     id: "floor",
     label: "落地鼓 Floor Tom",
@@ -139,6 +143,7 @@ export const ZONES = [
  *   35（GM Acoustic Bass Drum）→ kick_acoustic、48（Hi-Mid Tom）→ tom_hi_mid：MuseScore
  *   匯出的鼓譜常用這兩個音高（Fly Me To The Moon 的大鼓與前奏筒鼓），沒對應時整段無聲。
  *   57（Crash 2）→ crash2（49 的取樣調高音）、52 → china。各用自己的 id 以便在 log／HUD 分辨。
+ *   40（Electric Snare）→ snare2、45（Low Tom）→ tom_low：聽海的鼓譜用到。
  *
  * ⚠ 取樣 id 與 grooveMode/grooveTable.js 的 SOUNDS 音名一致（含大小寫），
  *   新增音色時兩邊用同一個名字。
@@ -160,6 +165,8 @@ export const MIDI_TO_SOUND_ID = {
   57: "crash2",
   52: "china",
   47: "tom2",
+  45: "tom_low",
+  40: "snare2",
   43: "floor",
   41: "floor",
 };
