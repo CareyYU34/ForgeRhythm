@@ -21,7 +21,7 @@ node <skill 資料夾>/analyze_drum_form.js <file.mid|chart.json> [--offset 秒]
   - 速度浮動也準，不需要 `--offset`。
 - `--offset`：所有秒數加上這個值。只在給 `.mid`、而且影片前面有一段固定時間差時用。速度會浮動的現場錄音，固定的 offset 只有前幾小節準。
 - `--grid`：逐小節列出所屬 groove、分類、跟 groove 差幾個音，並畫出非 groove 小節的格子。有疑問時一定要開。
-- `--json`：輸出結構化結果，給後續程式用（例如 Forge Rhythm 的 `grooveTable.js`）。
+- `--json`：輸出結構化結果給後續程式用：每個 groove 的範圍與代表小節（`coreBar`）、fill 範圍、每小節的分類與起訖（tick、秒，4 位小數）。例如 Forge Rhythm 的歌曲地圖 `form.json`。
 - `--keep-empty`：不補空小節，見下方「空小節」。
 
 只用 Node 內建模組，讀譜和補空小節的程式在 `../../lib/smf.js`，跟 `midi-to-song-chart` 共用。有第 10 軌（channel 10）時只取鼓。

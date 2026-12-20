@@ -223,11 +223,17 @@ if (SHOW_GRID) {
 }
 
 if (JSON_OUT) {
+  // JSON 的秒數取 4 位小數（畫面用的 barT 只有 2 位）；給程式用，例如歌曲地圖
+  const sec4 = (tick) => +(tickToSec(tick) + OFFSET).toFixed(4);
   fs.writeFileSync(JSON_OUT, JSON.stringify({
-    file: midiPath, offset: OFFSET, expandedEmptyBars: expanded,
-    grooves: grooveKeys.map((k, g) => ({ name: gName(g), hits: k.split(","), sections: sections.filter((s) => s.g === g).map((s) => ({ startBar: s.s + 1, endBar: s.e + 1, startSec: +barT(s.s), endSec: +barEndT(s.e) })) })),
+    file: midiPath, offset: OFFSET, ppq: score.ppq, expandedEmptyBars: expanded,
+    // coreBar：這個 groove 第一次「連續完全相同」的第一小節，可當它的代表小節
+    grooves: grooveKeys.map((k, g) => ({ name: gName(g), coreBar: cores.find((c) => c.g === g).s + 1, hits: k.split(","), sections: sections.filter((s) => s.g === g).map((s) => ({ startBar: s.s + 1, endBar: s.e + 1, startSec: +barT(s.s), endSec: +barEndT(s.e) })) })),
     fills: fills.map((f) => ({ startBar: f.s + 1, endBar: f.e + 1, startSec: +barT(f.s), endSec: +barEndT(f.e) })),
-    bars: info.map((x) => ({ bar: x.i + 1, groove: gName(owner[x.i]), label: label[x.i], diff: x.d })),
+    bars: info.map((x) => {
+      const b = bars[x.i];
+      return { bar: x.i + 1, startTick: b.start, ticks: b.len, beats: b.beats, startSec: sec4(b.start), endSec: sec4(b.start + b.len), groove: gName(owner[x.i]), label: label[x.i], diff: x.d };
+    }),
   }, null, 2));
   console.log(`\n已寫出 ${JSON_OUT}`);
 }
