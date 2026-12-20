@@ -46,6 +46,7 @@ import { createSongUI } from "./songMode/songUI.js";
 import { createSongSession } from "./songMode/songSession.js";
 import { createPartSession } from "./songMode/partSession.js";
 import { createGrooveSongSession } from "./songMode/grooveSongSession.js";
+import { initPlayerFrame } from "./playerFrame.js";
 import { createHitRouter } from "./songMode/hitRouter.js";
 import { createFreePlayRouter } from "./grooveMode/freePlayRouter.js";
 import { TEMPO_STATE_LABEL } from "./grooveMode/tempoTracker.js";
@@ -822,6 +823,9 @@ function hudLoop() {
 }
 
 async function bootstrap() {
+  // 影片卡：拖動、調大小、畫面縮放（純顯示）
+  initPlayerFrame();
+
   // ⚠ beforeLoad：按下 YT「載入」時先退出歌曲模式。
   //   兩者共用 player-card，不退出會讓 transport 被覆寫而留下孤兒排程。
   initYouTube({

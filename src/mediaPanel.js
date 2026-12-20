@@ -19,6 +19,7 @@
  */
 
 import { createYtAdapter } from "./transport/ytAdapter.js";
+import { resetVideoZoom } from "./playerFrame.js";
 
 const MIDI_LIBRARY_API = "https://imuse.ncnu.edu.tw/Midi-library/api";
 const SEARCH_DEBOUNCE_MS = 300;
@@ -283,6 +284,8 @@ export function getActiveTransport() {
 
 export function setActiveTransport(transport) {
   activeTransport = transport;
+  // 換影片（或關掉）→ 畫面縮放回原狀（框的位置大小不動，見 playerFrame.js）
+  resetVideoZoom();
 
   const speedEl = document.getElementById("playbackSpeed");
   const settingsSpeedEl = document.getElementById("settingsPlaybackSpeed");

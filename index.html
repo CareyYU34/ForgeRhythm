@@ -221,7 +221,9 @@
         <div class="video-wrapper">
           <!-- 影片卡分三段：標題列（歌名＋退出，只在歌曲模式出現）、影片、控制列。
                控制列不再疊在影片上，不會遮到畫面。 -->
-          <div class="player-head">
+          <!-- 標題列兼拖曳把手（playerFrame.js）：按住空白處或握把拖動整張影片卡 -->
+          <div class="player-head" id="playerHead">
+            <i class="fas fa-grip-vertical player-grip" aria-hidden="true"></i>
             <span class="song-title is-hidden" id="songTitle"></span>
             <button
               class="song-exit-btn is-hidden"
@@ -232,17 +234,26 @@
             </button>
           </div>
 
-          <div class="video-area">
-            <!-- ⚠ YT.Player 會用 iframe「取代」你給它的 div，destroy 後那個 div
-                 就不存在了。因此改成宿主容器，由 ytAdapter 每次自己生子 div。 -->
-            <div class="player-host" id="playerHost"></div>
+          <div class="video-area" id="videoArea">
+            <!-- 畫面縮放層（playerFrame.js）：只縮放裡面的影片，框不變 -->
+            <div class="video-zoom" id="videoZoom">
+              <!-- ⚠ YT.Player 會用 iframe「取代」你給它的 div，destroy 後那個 div
+                   就不存在了。因此改成宿主容器，由 ytAdapter 每次自己生子 div。 -->
+              <div class="player-host" id="playerHost"></div>
 
-            <!-- 歌曲模式的本機影片，與 playerHost 互斥顯示 -->
-            <video
-              id="songVideo"
-              class="song-video is-hidden"
-              playsinline
-            ></video>
+              <!-- 歌曲模式的本機影片，與 playerHost 互斥顯示 -->
+              <video
+                id="songVideo"
+                class="song-video is-hidden"
+                playsinline
+              ></video>
+            </div>
+
+            <!-- 接滾輪與拖曳的透明層：YouTube 的 iframe 會吃掉滑鼠事件，所以蓋一層在上面 -->
+            <div class="video-zoom-catcher" id="videoZoomCatcher" title="滾輪縮放畫面・放大後拖曳移動・雙擊復原"></div>
+            <button class="video-zoom-badge is-hidden" id="videoZoomBadge" type="button" title="復原畫面大小">
+              <span id="videoZoomText">1.0×</span> <i class="fas fa-rotate-left"></i>
+            </button>
 
             <!-- 分部模式（無影片）時，在空的影片區顯示「你打：X」 -->
             <p class="song-part-label is-hidden" id="songPartLabel"></p>
@@ -301,6 +312,8 @@
             </button>
           </div>
         </div>
+        <!-- 右下角拉把手：調整整張影片卡大小（比例固定），playerFrame.js -->
+        <div class="player-resize" id="playerResize" title="拖曳調整大小（雙擊復原預設位置與大小）"></div>
       </div>
     </div>
     <script type="module" src="./src/main.js"></script>

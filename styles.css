@@ -2324,3 +2324,103 @@ select {
   background: var(--ui-card);
   border-top: 1px solid var(--ui-line);
 }
+
+/* ══ 影片卡：拖動、調大小、畫面縮放（src/playerFrame.js）══════════════════ */
+
+/* 標題列兼拖曳把手：一般 YouTube 播放時只有握把，所以不再整列收起；沒有歌名時矮一點 */
+.player-head {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.player-head:not(:has(.song-title:not(.is-hidden))) {
+  height: 28px;
+}
+.player-grip {
+  color: var(--ui-text-2);
+  font-size: 12px;
+  opacity: 0.7;
+}
+.player-head:hover .player-grip {
+  opacity: 1;
+}
+.player-card.is-dragging,
+.player-card.is-dragging * {
+  user-select: none;
+}
+.player-card.is-dragging .player-head {
+  cursor: grabbing;
+}
+
+/* 右下角拉把手 */
+.player-resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 16px;
+  height: 16px;
+  z-index: 6;
+  cursor: nwse-resize;
+  touch-action: none;
+  background:
+    linear-gradient(135deg, transparent 0 55%, var(--ui-text-2) 55% 62%, transparent 62% 72%, var(--ui-text-2) 72% 79%, transparent 79%);
+  opacity: 0.6;
+  border-radius: 0 0 10px 0;
+}
+.player-resize:hover,
+.player-card.is-dragging .player-resize {
+  opacity: 1;
+}
+
+/* 畫面縮放層：只縮放影片，框不動 */
+.video-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.video-zoom.is-animating {
+  transition: transform 200ms var(--ui-ease);
+}
+/* 接滾輪與拖曳的透明層（蓋在 YouTube iframe 上）；DOM 順序在開始播放遮罩之前，遮罩仍可點 */
+.video-zoom-catcher {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+  touch-action: none;
+}
+.video-area.is-zoomed .video-zoom-catcher {
+  cursor: grab;
+}
+.video-area.is-panning .video-zoom-catcher {
+  cursor: grabbing;
+}
+.video-zoom-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(15, 15, 16, 0.8);
+  color: var(--ui-text);
+  font-family: var(--ui-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+.video-zoom-badge.is-hidden {
+  display: none;
+}
+
+/* 窄螢幕：影片卡排在下方（position: static），不能拖也不能調大小 */
+@media (max-width: 960px) {
+  .player-head {
+    cursor: default;
+  }
+  .player-resize {
+    display: none;
+  }
+}
