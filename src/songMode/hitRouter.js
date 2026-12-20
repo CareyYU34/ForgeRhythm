@@ -39,7 +39,7 @@
  */
 
 import { TUNING } from "./tuning.js";
-import { midiRequiresKnee, MIDI_TO_SOUND_ID } from "../audioEngine.js";
+import { midiRequiresKnee, isCrashMidi } from "../audioEngine.js";
 
 /**
  * @param {Object}   deps
@@ -177,7 +177,7 @@ export function createHitRouter({
           }
         );
       }
-      const on = sequencer.peek(n).some((o) => MIDI_TO_SOUND_ID[o.midi] === "crash");
+      const on = sequencer.peek(n).some((o) => isCrashMidi(o.midi));
       const limbMode = getLimbMode ? getLimbMode() : "off";
       const hand = on && limbMode !== "allKnee";
       const knee = on && limbMode !== "standard";

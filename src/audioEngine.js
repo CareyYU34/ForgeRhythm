@@ -6,6 +6,9 @@ import { perfLog } from "./poseEngine/perfLog.js";
  *
  * ⚠ 新增取樣：這裡加一筆 → MIDI_TO_SOUND_ID 加 MIDI 對應 →
  *   （要給 grooveMode 用的話）grooveTable.js 的 SOUNDS 加同名音名。
+ *
+ * rate（選填，預設 1）：播放速度，同一個取樣做出不同音色用。>1 音調較高、較亮、較短。
+ *   所有播放路徑都經 makeSource 套用；離線合成（add-song-drums 的 app 對照表）也讀這個值。
  */
 export const SOUND_LIBRARY = [
   {
@@ -17,6 +20,12 @@ export const SOUND_LIBRARY = [
     id: "kick",
     label: "大鼓 Kick",
     url: "./assets/sounds/36_Standard Kick 3.wav",
+  },
+  {
+    // GM 35 Acoustic Bass Drum
+    id: "kick_acoustic",
+    label: "原聲大鼓 Acoustic Kick",
+    url: "./assets/sounds/35_Standard Kick 2.wav",
   },
   {
     id: "hihat",
@@ -44,6 +53,18 @@ export const SOUND_LIBRARY = [
     url: "./assets/sounds/49_57_Crash Cymbal.wav",
   },
   {
+    // GM 57 Crash 2：沒有獨立取樣，用 49 的檔案升約 2 個半音，跟 crash 聽得出差別
+    id: "crash2",
+    label: "碎音鈸 2 Crash 2",
+    url: "./assets/sounds/49_57_Crash Cymbal.wav",
+    rate: 1.12,
+  },
+  {
+    id: "china",
+    label: "中國鈸 China",
+    url: "./assets/sounds/52_Chinese Cymbal.wav",
+  },
+  {
     id: "ride",
     label: "叮叮鈸 Ride",
     url: "./assets/sounds/51_59_Ride Cymbal.wav",
@@ -59,6 +80,8 @@ export const SOUND_LIBRARY = [
     url: "./assets/sounds/55_Splash Cymbal.wav",
   },
   { id: "tom1", label: "高音鼓 Tom 1", url: "./assets/sounds/50_Tom 2.wav" },
+  // GM 48 Hi-Mid Tom（介於 50 高音與 47 中音之間）
+  { id: "tom_hi_mid", label: "中高音鼓 Hi-Mid Tom", url: "./assets/sounds/48_Standard Tom 2.wav" },
   { id: "tom2", label: "中音鼓 Tom 2", url: "./assets/sounds/47_Tom 2.wav" },
   {
     id: "floor",
@@ -113,11 +136,15 @@ export const ZONES = [
  *   36/38/42 為原本的月亮 song mode 三音；37/44/51 為分部模式（中南美）新增；
  *   49、50/47/41/43 為節奏循環模式（grooveMode）過門用（41／43 共用 floor 取樣，
  *   與檔名一致）；46 為 open hi-hat；53／55 為 ride bell、splash。
+ *   35（GM Acoustic Bass Drum）→ kick_acoustic、48（Hi-Mid Tom）→ tom_hi_mid：MuseScore
+ *   匯出的鼓譜常用這兩個音高（Fly Me To The Moon 的大鼓與前奏筒鼓），沒對應時整段無聲。
+ *   57（Crash 2）→ crash2（49 的取樣調高音）、52 → china。各用自己的 id 以便在 log／HUD 分辨。
  *
  * ⚠ 取樣 id 與 grooveMode/grooveTable.js 的 SOUNDS 音名一致（含大小寫），
  *   新增音色時兩邊用同一個名字。
  */
 export const MIDI_TO_SOUND_ID = {
+  35: "kick_acoustic",
   36: "kick",
   38: "snare",
   42: "hihat",
@@ -129,6 +156,9 @@ export const MIDI_TO_SOUND_ID = {
   53: "ride_bell",
   55: "splash",
   50: "tom1",
+  48: "tom_hi_mid",
+  57: "crash2",
+  52: "china",
   47: "tom2",
   43: "floor",
   41: "floor",
@@ -143,7 +173,16 @@ export const MIDI_TO_SOUND_ID = {
  * ⚠ 這是「膝蓋 → kick」對應的唯一來源，與 zoneSound 的自由模式對應無關。
  *   若日後想讓別的音也限膝蓋，只需在這裡加 id。
  */
-export const KNEE_SOUND_IDS = new Set(["kick"]);
+export const KNEE_SOUND_IDS = new Set(["kick", "kick_acoustic"]);
+
+/**
+ * 重音銅鈸：歌曲模式「下一顆是重音 → 雙手齊打」與自由模式的重音判斷都用這一組。
+ * 新增銅鈸類取樣時在這裡加 id。
+ */
+export const CRASH_SOUND_IDS = new Set(["crash", "crash2", "china"]);
+
+/** 某個 MIDI 音高是不是重音銅鈸 */
+export const isCrashMidi = (midi) => CRASH_SOUND_IDS.has(MIDI_TO_SOUND_ID[midi]);
 
 /**
  * 某個 MIDI 音高在部位配對下是否要求用膝蓋觸發。
@@ -170,6 +209,17 @@ export function createDefaultZoneSound() {
 export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
   let audioCtx = null;
   const buffers = new Map();
+  /** 取樣 id → 播放速度（SOUND_LIBRARY 的 rate，預設 1） */
+  const rates = new Map(soundLibrary.filter((s) => s.rate && s.rate !== 1).map((s) => [s.id, s.rate]));
+
+  /** 建立打擊音 source：套上 buffer 與該取樣的 rate。所有鼓組播放路徑都走這裡。 */
+  function makeSource(id, buf) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const rate = rates.get(id);
+    if (rate) src.playbackRate.value = rate;
+    return src;
+  }
   /** 引導音專用 buffer，與 buffers 分開 */
   const cueBuffers = new Map();
 
@@ -230,7 +280,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     src.connect(g);
     g.connect(masterGain);
     if (id !== "hihat_open") return;
-    const hat = { when, gain: g, level: gain, end: when + src.buffer.duration, chokeAt: null };
+    const hat = { when, gain: g, level: gain, end: when + src.buffer.duration / src.playbackRate.value, chokeAt: null };
     openHats.add(hat);
     src.addEventListener("ended", () => openHats.delete(hat));
   }
@@ -324,8 +374,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     const buf = buffers.get(id);
     if (!buf) return;
 
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
+    const src = makeSource(id, buf);
     src.connect(masterGain);
     src.start(audioCtx.currentTime);
     noteHitSound("zone", audioCtx.currentTime, id);
@@ -345,8 +394,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     const buf = id ? buffers.get(id) : null;
     if (!buf) return false;
 
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
+    const src = makeSource(id, buf);
     connectHit(src, id, gain, audioCtx.currentTime);
 
     src.start(audioCtx.currentTime);
@@ -376,8 +424,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     if (!buf) return null;
     if (when < audioCtx.currentTime) return null;
 
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
+    const src = makeSource(id, buf);
     connectHit(src, id, gain, when);
 
     src.start(when);
@@ -439,8 +486,7 @@ export function createAudioEngine(soundLibrary = SOUND_LIBRARY) {
     if (!buf) return null;
     if (when < audioCtx.currentTime) return null;
 
-    const src = audioCtx.createBufferSource();
-    src.buffer = buf;
+    const src = makeSource(id, buf);
 
     if (gain === 1) {
       src.connect(backingGain);

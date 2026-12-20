@@ -116,10 +116,10 @@ import { createTempoTracker, MERGE_MS, MAX_HOLD_MS, TEMPO_STATE_LABEL } from "./
 import { selectNextGroove, pickStale } from "./grooveSelector.js";
 import { createHatOpener } from "./hatOpener.js";
 import { SOUNDS } from "./grooveTable.js";
-import { MIDI_TO_SOUND_ID } from "../audioEngine.js";
+import { isCrashMidi } from "../audioEngine.js";
 import { perfLog } from "../poseEngine/perfLog.js";
 
-const isCrash = (midi) => MIDI_TO_SOUND_ID[midi] === "crash";
+const isCrash = isCrashMidi;
 
 /** 被這一擊截斷的開鈸要疊上踏鈸聲（chick）：有閉鈸、而且譜上沒寫 pedal（pedal 本身就是踏鈸） */
 const wantsChick = (notes) =>
