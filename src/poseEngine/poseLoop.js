@@ -592,23 +592,22 @@ function drawPickCandidates(canvasCtx, cands, rect) {
   const S = Math.max(1, rect.height / 360);
   canvasCtx.save();
 
-  // 提示文字（畫面上方中央）
-  const hint =
-    cands.length === 0
-      ? "偵測不到人…（Esc 取消）"
-      : "點選要鎖定的玩家（Esc 取消）";
-  canvasCtx.font = `bold ${Math.round(20 * S)}px system-ui, sans-serif`;
-  canvasCtx.textAlign = "center";
-  canvasCtx.textBaseline = "top";
-  canvasCtx.save();
-  canvasCtx.translate(rect.x + rect.width / 2, rect.y + 16 * S);
-  canvasCtx.scale(-1, 1);
-  canvasCtx.lineWidth = 4 * S;
-  canvasCtx.strokeStyle = "rgba(0,0,0,0.75)";
-  canvasCtx.strokeText(hint, 0, 0);
-  canvasCtx.fillStyle = "#fff";
-  canvasCtx.fillText(hint, 0, 0);
-  canvasCtx.restore();
+  // 提示文字（畫面上方中央）：只在偵測不到人時顯示
+  if (cands.length === 0) {
+    const hint = "偵測不到人…（Esc 取消）";
+    canvasCtx.font = `bold ${Math.round(20 * S)}px system-ui, sans-serif`;
+    canvasCtx.textAlign = "center";
+    canvasCtx.textBaseline = "top";
+    canvasCtx.save();
+    canvasCtx.translate(rect.x + rect.width / 2, rect.y + 16 * S);
+    canvasCtx.scale(-1, 1);
+    canvasCtx.lineWidth = 4 * S;
+    canvasCtx.strokeStyle = "rgba(0,0,0,0.75)";
+    canvasCtx.strokeText(hint, 0, 0);
+    canvasCtx.fillStyle = "#fff";
+    canvasCtx.fillText(hint, 0, 0);
+    canvasCtx.restore();
+  }
 
   cands.forEach((c, i) => {
     const color = c.current ? "#4caf50" : "#ffb300";
