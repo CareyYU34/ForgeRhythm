@@ -1,7 +1,7 @@
 /**
  * grooveMode/hitReporter.js
  *
- * 職責：把節奏循環模式的每一擊（打在譜上的哪一格、什麼時候打）上傳，給報表網站
+ * 職責：把每一擊（節奏循環、對應打法、歌曲；打在譜上的哪一格、什麼時候打）上傳，給報表網站
  * （ForgeRhythmReport，另一個專案）分析。送到哪裡依 App 開在哪裡自動決定（resolveTarget）：
  *
  *   本機（localhost）         → 本機報表伺服器 REPORT_TUNING.LOCAL_URL（`node server.js`）
@@ -29,6 +29,7 @@
  *
  *   {"session","event":"table","app","grooves":{id:{unit,steps,special}},"fills":{...}}   每個頁面一次
  *   {"session","event":"log_start","log","reason","app"}
+ *   {"session","event":"mode","log","t","mode",…}                                  這一段是什麼功能（見下方）
  *   {"session","event":"hits","log","confirmed","hits":[{seq,t,g,kind,step,beats,seg,reset,src,pre?}]}
  *   {"session","event":"strikes","log","strikes":[{t, type:"hand"|"knee", side, hit, reason?, …}]}
  *   {"session","event":"adapt","log","adapts":[{t, source, level, text, thr, before?}]}
@@ -38,6 +39,25 @@
  *   g/kind/step：這一擊屬於哪段譜（groove id 或 fill id）、第幾擊（不含自動音）。
  *   beats：這一擊到下一擊的拍數（含自動音）。seg：新一段 groove 的第一擊。
  *   reset：閒置歸零後的第一擊（log 的第一擊不標）。src：L／R 手，LK／RK 膝蓋。
+ *
+ * ═══ 每個功能都記（App 0.7.0 起）═══
+ *
+ * 以前只記節奏循環；現在節奏循環、對應打法、歌曲（自由節奏／照譜打／分部）的 hits、strikes、
+ * adapt、frames 全部照記，同一筆 log 裡用 mode 事件標出每一段是什麼功能：
+ *
+ *   {"session","event":"mode","log","t","mode":"groove"|"mapping"|"song","song?","title?","play?","state?","vt?"}
+ *     play：grooveSong 自由節奏｜chart 照譜打｜part 分部
+ *     state：waiting 等姿態｜countIn 前導倒數｜playing 播放中｜paused 暫停
+ *   log 開始時送一個（t = 0），之後每次換功能（或歌曲狀態變了）再送。
+ *
+ * 歌曲播放中整首都記：不等第一擊，歌曲一開始這筆 log 就開始（setMode 的 track）。
+ *
+ * hits 依功能多的欄位：
+ *   對應打法  kind "zone"，zone（front／heel）、sound（響的音色），沒有 g／step／beats
+ *   歌曲      song（歌曲 id）、vt（影片秒數）、res（派發結果）、dt（打的時間 − 譜面時間，秒）、
+ *             notes（響的 MIDI 音高）等，見 songMode/grooveSongSession.js 的 reportOf 與
+ *             songMode/hitRouter.js 的 reportChartHit（照譜打／分部 kind 為 "chart"）
+ *   系統補音  自由節奏 fill 沒打到、系統小聲補上的音：auto: true、res "auto"、沒有 src（不是玩家打的）
  *
  * ═══ 打擊過程（strikes）與門檻調整（adapt）═══
  *
@@ -96,7 +116,7 @@ export const REPORT_TUNING = {
   /** App 開在學校伺服器時：同網站的收資料端點（相對路徑，見 ForgeRhythm_Log指南） */
   SERVER_URL: "/forge-api/data",
   /** 寫進 log_start／table 的 App 版本（對照 commit 訊息的版本號） */
-  APP_VERSION: "0.6.0",
+  APP_VERSION: "0.7.0",
   /** 確認後每幾擊送一批 */
   FLUSH_HITS: 16,
   /** 一個 hits 事件最多幾擊（確認時補送的、沒確認的會切成多個事件） */
@@ -181,6 +201,9 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
    * t0 = null 表示還沒開始記；preFrames 是開始前的幀（絕對時間），frames 是待送的幀（相對 log）
    */
   let log = null;
+  /** 目前的功能（setMode）：{ mode, song?, title?, play?, state? }；key 用來判斷有沒有變 */
+  let curMode = null;
+  let curModeKey = "";
   /** log 開始前的門檻調整（絕對時間 ms），開始時補送 */
   let adaptBefore = [];
   const newLog = (reason) => ({ id: uuid(), reason, t0: null, seq: 0, confirmed: false, pre: [], batch: [], strikes: [], nStrikes: 0, preFrames: [], frames: [], nFrames: 0 });
@@ -243,6 +266,8 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
       enqueue({ event: "table", app: REPORT_TUNING.APP_VERSION, grooves: tableOf(GROOVES), fills: tableOf(FILLS) });
     }
     enqueue({ event: "log_start", log: log.id, reason: log.reason, app: REPORT_TUNING.APP_VERSION });
+    // 這筆 log 一開始是什麼功能（之後換功能時 setMode 再送）
+    if (curMode) enqueue({ event: "mode", log: log.id, t: 0, ...curMode });
     if (adaptBefore.length) {
       enqueue({ event: "adapt", log: log.id, adapts: adaptBefore.map((a) => ({ ...a, t: round1(a.t - nowMs), before: true })) });
       adaptBefore = [];
@@ -431,9 +456,9 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
     },
 
     /**
-     * 節奏循環的一擊（freePlayRouter 呼叫）。
-     * @param {Object} hit  { g, kind, step, beats, seg, reset, src }
-     * @param {boolean} confirmed  手速已量完（tempoTracker 不是 measuring）
+     * 一擊（任何功能，欄位見檔頭；系統補音也走這裡，標 auto）。
+     * @param {Object} hit  { g, kind, step, beats, seg, reset, src, … }
+     * @param {boolean} confirmed  手速已量完（tempoTracker 不是 measuring）；對應打法、歌曲一律 true
      */
     recordHit(hit, confirmed, nowMs = performance.now()) {
       // 不是場域模式：這一擊不記（t0 留 null，下一擊再問；整筆沒記到就什麼都不送）
@@ -465,7 +490,7 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
 
     /**
      * 一下打擊的過程（strikeTracer 呼叫，有響沒響都有）。rec.t 是 performance.now() ms，這裡換成相對 log。
-     * 節奏循環以外（對應打法、歌曲中）不記：main.js 只在節奏循環時呼叫。
+     * 每個功能都記（App 0.7.0 起）。
      */
     recordStrike(rec) {
       if (!ensureStarted(rec.t)) return;
@@ -500,6 +525,32 @@ export function createHitReporter({ target = resolveTarget(), snapshot = null, i
         send();
       } else {
         scheduleFlush();
+      }
+    },
+
+    /**
+     * 目前在用哪個功能（main.js 的 hudLoop 每幀呼叫；沒變就什麼都不做）。
+     * 變了 → 這筆 log 已開始就送一個 mode 事件（t 相對 log 開始）；還沒開始的話，開始時會送當下的功能。
+     * @param {{ mode: "groove"|"mapping"|"song", song?: string, title?: string, play?: string, state?: string }} desc
+     *   song 才有 song／title／play（grooveSong 自由節奏｜chart 照譜打｜part 分部）／
+     *   state（waiting 等姿態｜countIn 前導倒數｜playing 播放中｜paused 暫停）
+     * @param {Object} [opts]
+     * @param {boolean} [opts.track]  整段都要記（歌曲播放中）：這筆 log 還沒開始就現在開始，不等第一擊
+     * @param {number}  [opts.vt]     影片時間（秒），附在 mode 事件上
+     */
+    setMode(desc, { track = false, vt = null } = {}, nowMs = performance.now()) {
+      const key = `${desc.mode}|${desc.song ?? ""}|${desc.play ?? ""}|${desc.state ?? ""}`;
+      if (key !== curModeKey) {
+        curModeKey = key;
+        curMode = { ...desc };
+        if (log && log.t0 !== null) {
+          enqueue({ event: "mode", log: log.id, t: round1(nowMs - log.t0), ...curMode, ...(vt != null ? { vt: +vt.toFixed(3) } : {}) });
+          scheduleFlush();
+        }
+      }
+      if (track && log && log.t0 === null && ensureStarted(nowMs)) {
+        flushBatch();
+        send();
       }
     },
 

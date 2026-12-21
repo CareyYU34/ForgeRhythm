@@ -345,16 +345,12 @@ const hitReporter = createHitReporter({
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
 // 打擊報表的「打擊過程」：每一下有響、沒響的下擊（poseEngine/strikeTracer.js，只讀 state）。
-// 只記節奏循環（報表分析的是節奏循環的 log）；歌曲／分部模式、對應打法不記。
+// 每個功能都記（App 0.7.0 起）：節奏循環、對應打法、歌曲；每一段是什麼功能由 hudLoop 的 reportMode 標出。
 const strikeTracer = createStrikeTracer({
   state,
-  onStrike: (rec) => {
-    if (!getActiveSession() && state.freeStyle === "groove") hitReporter.recordStrike(rec);
-  },
-  // 逐幀原始量（不切段、不過濾，小幅度晃動也看得到）；條件同上
-  onFrame: (row) => {
-    if (!getActiveSession() && state.freeStyle === "groove") hitReporter.recordFrame(row);
-  },
+  onStrike: (rec) => hitReporter.recordStrike(rec),
+  // 逐幀原始量（不切段、不過濾，小幅度晃動也看得到）
+  onFrame: (row) => hitReporter.recordFrame(row),
 });
 
 // 打擊報表的「門檻調整」：adaptiveMonitor 與校準改門檻時的訊息＋改完的門檻快照。
@@ -453,6 +449,8 @@ const freePlayRouter = createFreePlayRouter({
   getFreeStyle: () => state.freeStyle,
   onGrooveHit: (hit, confirmed, nowMs) => hitReporter.recordHit(hit, confirmed, nowMs),
   onGrooveStep: (step) => grooveHud.onStep(step),
+  // 對應打法沒有手速量測，一律算已確認
+  onZoneHit: (hit, nowMs) => hitReporter.recordHit(hit, true, nowMs),
 });
 
 const hitRouter = createHitRouter({
@@ -464,6 +462,12 @@ const hitRouter = createHitRouter({
   // 讀取當下設定（可在遊玩中切換，故用 getter 而非快照）
   getLimbMode: getEffectiveLimbMode,
   freePlayAccent: freePlayRouter.getUpcomingAccent,
+  // 歌曲中的每一擊進打擊紀錄（自由節奏見 grooveSongSession reportOf，照譜打／分部見 hitRouter reportChartHit）。
+  // 歌曲沒有「手速量測」，一律算已確認。
+  onSessionHit: (res, side, zoneId) => {
+    if (!res.report) return;
+    hitReporter.recordHit({ ...res.report, src: (side === "left" ? "L" : "R") + (zoneId === "heel" ? "K" : "") }, true);
+  },
 });
 
 // 打擊特效：發出 crash 的那一擊改畫衝擊波。
@@ -758,6 +762,35 @@ function logSettingChange(key, value) {
   perfLog.event("setting", { key, value, settings: perfLogSettings() });
 }
 
+/**
+ * 打擊紀錄：告訴 hitReporter 現在是什麼功能（沒變就不送），歌曲播放中整首都記；
+ * 並把自由節奏「確定是系統補的」fill 音記下來（標 auto）。
+ * 只讀，不影響發聲與任何模式的判斷。
+ */
+function reportMode(session, playing) {
+  const now = performance.now();
+  if (!session) {
+    hitReporter.setMode({ mode: state.freeStyle === "groove" ? "groove" : "mapping" }, {}, now);
+  } else {
+    const song = session.getSong?.();
+    const transport = getActiveTransport();
+    const play = session === grooveSongSession ? "grooveSong" : session === partSession ? "part" : "chart";
+    const st = !playing ? "waiting" : session.isCountingIn?.() ? "countIn" : transport?.isPlaying() ? "playing" : "paused";
+    const vt = transport?.getCurrentTime?.();
+    hitReporter.setMode(
+      { mode: "song", song: song?.id ?? null, title: song?.title ?? null, play, state: st },
+      { track: playing, vt: Number.isFinite(vt) ? vt : null },
+      now,
+    );
+  }
+  // 系統補音（退出歌曲後也要取完最後幾顆，所以不看 session）
+  const autos = grooveSongSession?.takeAutoReports() ?? [];
+  if (autos.length) {
+    const audioNow = audioEngine.now();
+    for (const a of autos) hitReporter.recordHit(a.report, true, now - (audioNow - a.when) * 1000);
+  }
+}
+
 function hudLoop() {
   requestAnimationFrame(hudLoop);
 
@@ -767,6 +800,7 @@ function hudLoop() {
   // 伴奏避讓：有歌曲（有背景音樂）時打擊聲自動壓低，離開歌曲恢復
   audioEngine.setHitDuck(session ? TUNING.SONG_HIT_DUCK : 1);
   syncPerfLog(session, playing);
+  reportMode(session, playing);
   updateTempoBadge();
   updateCameraIndicator();
   // ⚠ 先置中再畫畫面模塊：鼓組要用這一幀的位移

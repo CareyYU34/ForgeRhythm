@@ -61,6 +61,8 @@ export function createGrooveSongPlayer({ form, audio }) {
   let autoNodes = [];
   /** 最近排的補音（給「打晚一點」認領）：{ si, k, time, when, nodes, claimed } */
   let recentAutos = [];
+  /** 確定沒被玩家認領的補音（同 recentAutos 的元素），等 takeSettledAutos 取走 */
+  let settled = [];
 
   const stats = { hits: 0, preroll: 0, groove: 0, loop: 0, fillHit: 0, fillEarly: 0, fillAuto: 0, fillStale: 0 };
 
@@ -92,7 +94,8 @@ export function createGrooveSongPlayer({ form, audio }) {
    * 一次打擊。
    * @param {number} nowSec 影片時間（秒），呼叫端讀好
    * @returns {{kind: "pre"|"groove"|"loop"|"fill"|"fillEarly", sectionIndex: number,
-   *            stepIndex: number|null, notes: Array, sectionChanged: boolean}}
+   *            stepIndex: number|null, loopStep?: number, late?: boolean, notes: Array, sectionChanged: boolean}}
+   *   loopStep：kind "loop" 時，這一擊是代表小節的第幾步（打擊紀錄用）
    */
   function hit(nowSec) {
     stats.hits++;
@@ -119,10 +122,11 @@ export function createGrooveSongPlayer({ form, audio }) {
       }
       // 提早走完：重複代表小節
       const core = grooves[sec.groove].steps;
-      const st = core[loopIdx++ % core.length];
+      const loopStep = loopIdx++ % core.length;
+      const st = core[loopStep];
       play(st.notes);
       stats.loop++;
-      return { kind: "loop", sectionIndex: si, stepIndex: null, notes: st.notes, sectionChanged };
+      return { kind: "loop", sectionIndex: si, stepIndex: null, loopStep, notes: st.notes, sectionChanged };
     }
 
     // ── fill：先看是不是晚一點點打到剛補的那顆 ──
@@ -202,7 +206,12 @@ export function createGrooveSongPlayer({ form, audio }) {
     }
     // 播完的節點不用留（只保留最近的，夠暫停時停掉還沒響的）
     if (autoNodes.length > 64) autoNodes = autoNodes.slice(-32);
-    recentAutos = recentAutos.filter((a) => a.time >= nowSec - TUNING.GROOVE_SONG_LATE_GRACE_SEC);
+    // 過了「打晚一點」的認領期還沒被認領 → 確定是系統補的（打擊紀錄用，見 takeSettledAutos）
+    recentAutos = recentAutos.filter((a) => {
+      if (a.time >= nowSec - TUNING.GROOVE_SONG_LATE_GRACE_SEC) return true;
+      if (!a.claimed) settled.push(a);
+      return false;
+    });
     return out;
   }
 
@@ -228,6 +237,8 @@ export function createGrooveSongPlayer({ form, audio }) {
       if (!a.claimed && a.time >= nowSec) {
         fillDone.get(a.si)?.delete(a.k);
         stats.fillAuto--;
+      } else if (!a.claimed) {
+        settled.push(a); // 暫停前已經響了：算系統補的
       }
     }
     stop();
@@ -258,6 +269,16 @@ export function createGrooveSongPlayer({ form, audio }) {
     pause,
     resync,
     getStats: () => ({ ...stats }),
+    /**
+     * 取走「確定是系統補的」補音（過了認領期、或暫停前已經響了）：
+     * [{ sectionIndex, stepIndex, time（譜面秒數）, when（AudioContext 時間）}]。打擊紀錄用。
+     * ⚠ seek／退出時（stop）認領期內的那一兩顆不會出現在這裡。
+     */
+    takeSettledAutos() {
+      const out = settled.map((a) => ({ sectionIndex: a.si, stepIndex: a.k, time: a.time, when: a.when }));
+      settled = [];
+      return out;
+    },
     /** 目前打擊所在段落與步數（畫面用） */
     getPosition: () => ({ sectionIndex: secIdx, stepIndex: stepIdx }),
     /** fill 段第 k 步是否已經響過（打到或已補） */

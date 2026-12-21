@@ -51,6 +51,9 @@ import { midiRequiresKnee, isCrashMidi } from "../audioEngine.js";
  * @param {Function} deps.getTransport   取得當前 active transport
  * @param {Function} [deps.getLimbMode] 取得部位配對模式："off"｜"standard"｜"allKnee"（預設 "off"）
  * @param {Function} [deps.freePlayAccent] 自由模式的重音預覽 (n, zoneSound) → { left, right }
+ * @param {Function} [deps.onSessionHit] 歌曲中每一擊派發後通知 (res, side, zoneId)，res.report = 打擊紀錄：
+ *   自由節奏見 grooveSongSession reportOf；照譜打／分部見 reportChartHit（前奏、部位不符不推進的也算）。
+ *   main.js 接到 hitReporter，只讀，不影響發聲
  */
 export function createHitRouter({
   getSession,
@@ -60,7 +63,36 @@ export function createHitRouter({
   getTransport,
   getLimbMode,
   freePlayAccent,
+  onSessionHit,
 }) {
+  /**
+   * 照譜打／分部模式一擊的打擊紀錄（欄位同自由節奏，見 grooveSongSession reportOf）。
+   * res：pre 第一顆音符前（不推進）／limb 部位不符（不推進）／hit 打到第 idx 顆／exhausted 譜面已打完。
+   * 只讀、只在 onSessionHit 有人收時才算。
+   */
+  function reportChartHit(session, side, zoneId, nowMs, res, idx = null) {
+    if (!onSessionHit) return;
+    const chart = session.getChart?.();
+    const L = chart?.onsetList ?? [];
+    const onset = idx != null ? L[idx] : null;
+    const next = idx != null ? L[idx + 1] : null;
+    const bpm = chart?.baseBpm;
+    const report = {
+      song: session.getSong?.()?.id ?? null,
+      vt: +(nowMs / 1000).toFixed(3),
+      res,
+      g: null,
+      kind: "chart",
+      step: idx,
+      beats: onset && next && bpm ? +((((next.time - onset.time) / 1000) * bpm) / 60).toFixed(4) : null,
+      seg: false,
+      reset: false,
+      notes: onset ? [onset.midi] : [],
+    };
+    if (onset) report.dt = +((nowMs - onset.time) / 1000).toFixed(3);
+    onSessionHit({ report }, side, zoneId);
+  }
+
   return {
     /**
      * 簽章必須與 audioEngine.playZone 完全一致 ——
@@ -80,7 +112,8 @@ export function createHitRouter({
       //   沒有 sequencer；派發規則在 grooveSongPlayer。不套部位配對 —— 自由打，不被卡住。
       //   時間一樣在這裡只讀一次。
       if (typeof session.hit === "function") {
-        session.hit(getTransport?.()?.getCurrentTime() ?? 0);
+        const res = session.hit(getTransport?.()?.getCurrentTime() ?? 0);
+        if (res) onSessionHit?.(res, side, zoneId);
         return;
       }
 
@@ -111,6 +144,7 @@ export function createHitRouter({
           id: TUNING.CUE_SAMPLE_ID_NORMAL,
           gain: TUNING.PREROLL_CUE_GAIN,
         });
+        reportChartHit(session, side, zoneId, nowMs, "pre");
         return; // ⚠ 不推進游標
       }
 
@@ -153,6 +187,7 @@ export function createHitRouter({
               id: TUNING.CUE_SAMPLE_ID_NORMAL,
               gain: TUNING.PREROLL_CUE_GAIN,
             });
+            reportChartHit(session, side, zoneId, nowMs, "limb", sequencer.getCursor?.() ?? null);
             return; // ⚠ 部位不符，不推進游標
           }
         }
@@ -163,6 +198,7 @@ export function createHitRouter({
       if (res.midi !== null) audio.playMidi(res.midi, 1);
 
       songUI.onHitResult(res, sequencer);
+      reportChartHit(session, side, zoneId, nowMs, res.exhausted ? "exhausted" : "hit", res.exhausted ? null : res.cursorIndex - 1);
     },
 
     /**

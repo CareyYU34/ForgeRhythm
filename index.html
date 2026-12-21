@@ -225,6 +225,16 @@
           <div class="player-head" id="playerHead">
             <i class="fas fa-grip-vertical player-grip" aria-hidden="true"></i>
             <span class="song-title is-hidden" id="songTitle"></span>
+            <!-- 還原影片卡位置與大小（移動或調過大小後才出現；雙擊標題列也可以） -->
+            <button
+              class="player-frame-reset is-hidden"
+              id="playerFrameReset"
+              type="button"
+              title="還原位置與大小（也可以雙擊標題列）"
+              aria-label="還原影片框位置與大小"
+            >
+              <i class="fas fa-rotate-left"></i>
+            </button>
             <button
               class="song-exit-btn is-hidden"
               id="songExitBtn"
@@ -313,7 +323,7 @@
           </div>
         </div>
         <!-- 右下角拉把手：調整整張影片卡大小（比例固定），playerFrame.js -->
-        <div class="player-resize" id="playerResize" title="拖曳調整大小（雙擊復原預設位置與大小）"></div>
+        <div class="player-resize" id="playerResize" title="拖曳調整大小（雙擊這裡或標題列復原預設位置與大小）"></div>
       </div>
     </div>
     <script type="module" src="./src/main.js"></script>

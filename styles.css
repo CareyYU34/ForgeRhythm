@@ -703,11 +703,12 @@ select {
 }
 
 /* =========================
-   YouTube Player (floating top-right)
+   YouTube Player (floating top-left)
+   放左上角：右上角蓋住的範圍太大（使用者 2026-12-22）
 ========================= */
 .player-card {
   position: absolute;
-  right: 0;
+  left: 0;
   top: 0;
   width: min(500px, 26vw);
   min-width: 420px;
@@ -1478,11 +1479,12 @@ select {
   color: var(--ui-text-2);
 }
 
-/* ══ 節奏循環速度狀態（camera-frame 左上）══════════════════════════════
-   使用者站著打鼓、離螢幕有距離 → 字要大、狀態用顏色區分 */
+/* ══ 節奏循環速度狀態（camera-frame 右上）══════════════════════════════
+   使用者站著打鼓、離螢幕有距離 → 字要大、狀態用顏色區分。
+   放右上：左上角是影片卡的預設位置（影片卡 2026-12-22 移到左側） */
 .groove-tempo-badge {
   position: absolute;
-  left: 12px;
+  right: 12px;
   top: 12px;
   z-index: 3;
   margin: 0;
@@ -2350,6 +2352,37 @@ select {
 }
 .player-card.is-dragging .player-head {
   cursor: grabbing;
+}
+
+/* 標題列的「還原位置與大小」：只有移動或調過大小後才出現（playerFrame.js） */
+.player-frame-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.player-frame-reset:hover {
+  background: var(--ui-raised);
+  color: var(--ui-text);
+}
+.player-frame-reset.is-hidden {
+  display: none;
+}
+/* 還原鈕在時，退出鈕緊接在它右邊 */
+.player-head .player-frame-reset:not(.is-hidden) ~ .song-exit-btn {
+  margin-left: 0;
+}
+.player-card.is-resetting {
+  transition: left 200ms var(--ui-ease), top 200ms var(--ui-ease), width 200ms var(--ui-ease);
 }
 
 /* 右下角拉把手 */

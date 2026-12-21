@@ -5,7 +5,8 @@
  *
  *   1. 拖動：按住標題列（#playerHead，按鈕除外）拖整張卡。
  *   2. 調大小：拉右下角（#playerResize），只改寬度，高度由內容比例決定（比例固定）。
- *      雙擊右下角 → 回到預設位置與大小。
+ *      還原預設位置與大小（預設在左上角）：雙擊標題列、按標題列的還原鈕（#playerFrameReset，
+ *      移動或調過大小後才出現）、或雙擊右下角。
  *   3. 畫面縮放：在影片上滾輪放大／縮小（以游標為中心），放大後拖曳平移，雙擊復原。
  *      框不變，只縮放 #videoZoom（裡面是 YouTube 宿主與本機 <video>）。
  *
@@ -23,7 +24,12 @@
  *   也不套用存下來的位置（畫面縮放仍可用）。
  */
 
-const STORE_KEY = "forgeRhythm.playerFrame";
+/**
+ * v2：預設位置從右上改到左上（2026-12-22）。換 key 讓之前存的位置作廢一次，
+ * 大家都先回到新的預設位置；舊 key 順手清掉。
+ */
+const STORE_KEY = "forgeRhythm.playerFrame.v2";
+const OLD_STORE_KEYS = ["forgeRhythm.playerFrame"];
 const MIN_WIDTH = 280;
 const ZOOM_MAX = 5;
 /** 滾輪一格（deltaY ≈ 100）約放大 16% */
@@ -40,7 +46,13 @@ export function initPlayerFrame() {
   const catcher = document.getElementById("videoZoomCatcher");
   const badge = document.getElementById("videoZoomBadge");
   const badgeText = document.getElementById("videoZoomText");
+  const resetBtn = document.getElementById("playerFrameReset");
   if (!card || !head || !grip || !area || !zoomEl || !catcher) return;
+  try {
+    for (const k of OLD_STORE_KEYS) localStorage.removeItem(k);
+  } catch {
+    /* 存不了就算了 */
+  }
 
   const parentOf = () => card.offsetParent ?? card.parentElement;
   const isFloating = () => getComputedStyle(card).position === "absolute";
@@ -85,8 +97,12 @@ export function initPlayerFrame() {
   const valid = (f) => f && [f.left, f.top, f.width].every(Number.isFinite);
   if (!valid(saved)) saved = null;
 
+  /** 還原鈕只在「有存下來的位置」時出現（窄螢幕不能拖，也不顯示） */
+  const syncResetBtn = () => resetBtn?.classList.toggle("is-hidden", !saved || !isFloating());
+
   function save(f) {
     saved = f;
+    syncResetBtn();
     try {
       if (f) localStorage.setItem(STORE_KEY, JSON.stringify(f));
       else localStorage.removeItem(STORE_KEY);
@@ -101,15 +117,26 @@ export function initPlayerFrame() {
     applyFrame(clampFrame(saved));
   }
   restore();
+  syncResetBtn();
   // 卡從隱藏變顯示（載入 YouTube／進歌曲模式）時才量得到高度，那時再套一次
   new MutationObserver(restore).observe(card, { attributes: true, attributeFilter: ["class"] });
   window.addEventListener("resize", () => {
+    syncResetBtn();
     if (!isFloating()) {
       clearFrame();
       return;
     }
     restore();
   });
+
+  /** 回到預設位置與大小（左上角、CSS 的預設寬度），有個短動畫看得出來是還原了 */
+  function resetFrame() {
+    if (!saved && !card.style.left) return;
+    card.classList.add("is-resetting");
+    save(null);
+    clearFrame();
+    setTimeout(() => card.classList.remove("is-resetting"), 220);
+  }
 
   /** 拖曳共用：按下 → 移動超過 DRAG_SLOP 才開始 → 放開存檔 */
   function dragGesture(target, { canStart, onStart, onMove, onEnd }) {
@@ -166,10 +193,13 @@ export function initPlayerFrame() {
       save(currentFrame());
     },
   });
-  grip.addEventListener("dblclick", () => {
-    save(null);
-    clearFrame();
+  // 還原：雙擊右下角、雙擊標題列（按鈕上不算）、按標題列的還原鈕
+  grip.addEventListener("dblclick", resetFrame);
+  head.addEventListener("dblclick", (e) => {
+    if (!isFloating() || e.target.closest("button, a, input, select")) return;
+    resetFrame();
   });
+  resetBtn?.addEventListener("click", resetFrame);
 
   // ═══ 畫面縮放 ═══
   // 位移存成「影片區寬高的比例」，影片卡調大小後不用重算。

@@ -51,6 +51,8 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
    * 因為這段期間影片還沒動（影片時間停在 0）。
    */
   let countIn = null;
+  /** 退出時還沒被取走的系統補音紀錄（takeAutoReports 的格式） */
+  let leftoverAutos = [];
 
   function clearCountIn() {
     if (countIn?.timer != null) clearTimeout(countIn.timer);
@@ -194,6 +196,7 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     clearCountIn();
     if (player) {
       player.stop();
+      leftoverAutos = takeAutoReports(); // 退出前已確定的補音留給 main.js 下一幀取走
       const st = player.getStats();
       perfLog.log("info", "grooveSong", `結束（${reason}）：打擊 ${st.hits}，fill 打到 ${st.fillHit}、補 ${st.fillAuto}`, st);
     }
@@ -208,13 +211,101 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     phase = PHASES.IDLE;
   }
 
+  /** steps[i] 到下一步的拍數；最後一步算到 endTick（段落／代表小節結束） */
+  function beatsAfter(steps, i, endTick) {
+    const next = steps[i + 1]?.ticks ?? endTick;
+    return +((next - steps[i].ticks) / form.ppq).toFixed(4);
+  }
+
+  /** 第 n 小節（1 起算）結束的 tick */
+  const barEndTick = (n) => form.bars[n - 1].startTick + form.bars[n - 1].ticks;
+
+  /**
+   * 一擊的打擊紀錄（hitReporter.recordHit 的 hit，main.js 補上 src）。
+   * 欄位沿用節奏循環（g／kind／step／beats／seg），另加歌曲專屬欄位，報表靠 song 分開：
+   *   song  歌曲 id；vt 影片時間（秒）；res 派發結果（pre／groove／loop／fill／fillEarly）
+   *   sec   段落 index；bar／beat 這一步在譜上的小節（1 起算）與小節內拍位置
+   *   dt    打的時間 − 這一步的譜面時間（秒，負 = 比音樂早）；loop／沒響的沒有
+   *   late  fill 打晚一點、補音已經響了（只記成打到）
+   *   loop  重複代表小節時，是代表小節的第幾步（step 為 null）
+   *   notes 這一擊響的 MIDI 音高
+   */
+  function reportOf(res, nowSec) {
+    const sec = res.sectionIndex >= 0 ? form.sections[res.sectionIndex] : null;
+    const rec = {
+      song: currentSong?.id ?? null,
+      vt: +nowSec.toFixed(3),
+      res: res.kind,
+      g: sec?.groove ?? null,
+      kind: sec?.kind ?? "pre",
+      step: res.stepIndex,
+      beats: 0,
+      seg: !!res.sectionChanged,
+      reset: false,
+      sec: res.sectionIndex,
+      notes: res.notes.map((n) => n.midi),
+    };
+    let st = null;
+    if (res.stepIndex != null && sec) {
+      st = sec.steps[res.stepIndex];
+      rec.beats = beatsAfter(sec.steps, res.stepIndex, barEndTick(sec.endBar));
+      rec.dt = +(nowSec - st.time).toFixed(3);
+    } else if (res.kind === "loop" && sec) {
+      const g = form.grooves[sec.groove];
+      st = g.steps[res.loopStep];
+      rec.loop = res.loopStep;
+      rec.beats = beatsAfter(g.steps, res.loopStep, barEndTick(g.coreBar));
+    }
+    if (st) {
+      rec.bar = st.bar;
+      rec.beat = +st.beat.toFixed(4);
+    }
+    if (res.late) rec.late = true;
+    return rec;
+  }
+
+  /**
+   * 取走這段期間「確定是系統補的」fill 音，整理成打擊紀錄（欄位同 reportOf，另標 auto: true、res: "auto"）。
+   * when = 補音響的 AudioContext 時間：本模組不讀時鐘，由 main.js 換成 log 的時間。
+   */
+  function takeAutoReports() {
+    const left = leftoverAutos;
+    leftoverAutos = [];
+    if (!player || !form) return left;
+    return left.concat(player.takeSettledAutos().map((a) => {
+      const sec = form.sections[a.sectionIndex];
+      const st = sec.steps[a.stepIndex];
+      return {
+        when: a.when,
+        report: {
+          song: currentSong?.id ?? null,
+          vt: +a.time.toFixed(3),
+          res: "auto",
+          auto: true,
+          g: sec.groove ?? null,
+          kind: sec.kind,
+          step: a.stepIndex,
+          beats: beatsAfter(sec.steps, a.stepIndex, barEndTick(sec.endBar)),
+          seg: false,
+          reset: false,
+          sec: a.sectionIndex,
+          bar: st.bar,
+          beat: +st.beat.toFixed(4),
+          notes: st.notes.map((n) => n.midi),
+        },
+      };
+    }));
+  }
+
   /**
    * 一次打擊（hitRouter 呼叫，時間由它讀好）。
    * @param {number} nowSec 影片時間（秒）
+   * @returns {Object|null} player.hit 的結果，另加 report（打擊紀錄，見 reportOf）
    */
   function hit(nowSec) {
     if (phase !== PHASES.PLAYING || !player) return null;
     const res = player.hit(nowSec);
+    res.report = reportOf(res, nowSec);
     hud.onSongHit(res, nowSec);
     if (res.sectionChanged) {
       const s = form.sections[res.sectionIndex];
@@ -249,6 +340,9 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     exit,
     hit,
     frame,
+    takeAutoReports,
+    /** 前導倒數中（影片還沒開始播） */
+    isCountingIn: () => countIn != null && countIn.timer != null,
     getPhase: () => phase,
     getSong: () => currentSong,
     getForm: () => form,

@@ -127,7 +127,8 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     canvas.height = Math.round(H * d);
   }).observe(canvas);
 
-  const modules = { kit: true, track: true, energy: true };
+  // 鼓組預設關（使用者 2026-12-22），要看再從設定面板打開
+  const modules = { kit: false, track: true, energy: true };
 
   // ═══ 譜的時間軸：打過的（hist）＋這一段剩下的（引擎的 plan）＋落點 ═══
   // pos 是從閒置歸零後第一擊起算的拍位置；seg = 第幾段（每段最多一個過門，過門用 seg 當 id）

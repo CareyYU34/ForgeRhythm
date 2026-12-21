@@ -172,8 +172,9 @@ export const SPECIAL_BPM_MAX = 150;
  * @param {Function} [deps.onGrooveHit] 打擊紀錄（見檔頭）：(hit, confirmed, nowMs)
  * @param {Function} [deps.onGrooveStep] 畫面模塊（grooveHud.js）：每一擊發完聲後收到這一擊的內容、
  *   手速與這一段剩下的譜（engine.getSegmentPlan）。只讀，不影響發聲與換段。
+ * @param {Function} [deps.onZoneHit] 對應打法每一擊的打擊紀錄：(hit, nowMs)，hit.kind = "zone"
  */
-export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHit, onGrooveStep }) {
+export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHit, onGrooveStep, onZoneHit }) {
   const engine = createGrooveEngine();
   const tracker = createTempoTracker();
   const hatOpener = createHatOpener();
@@ -397,6 +398,21 @@ export function createFreePlayRouter({ audio, playZone, getFreeStyle, onGrooveHi
     route(side, zoneId, zoneSound) {
       if (getFreeStyle() !== "groove") {
         playZone(side, zoneId, zoneSound);
+        // 對應打法也進打擊紀錄：哪隻手／膝、打到哪一區、響什麼音
+        onZoneHit?.(
+          {
+            kind: "zone",
+            g: null,
+            step: null,
+            beats: null,
+            seg: false,
+            reset: false,
+            zone: zoneId,
+            sound: zoneSound?.[`${side}_${zoneId}`] ?? null,
+            src: (side === "left" ? "L" : "R") + (zoneId === "heel" ? "K" : ""),
+          },
+          performance.now(),
+        );
         return;
       }
 
