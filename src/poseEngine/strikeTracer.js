@@ -162,7 +162,8 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
   }
   const BLOCK_RANK = { unarmed: 0, cooldown: 1, slow: 2, shallow: 3 };
 
-  function emitHand(side, s, lost) {
+  /** cut：過程太長（超過 MAX_FRAMES），在關鍵幀被切掉之前先收尾（後面停手的部分算下一段） */
+  function emitHand(side, s, lost, cut = false) {
     const fs = s.frames;
     const depth = s.peak - s.minPF;
     const hit = s.hitAt >= 0;
@@ -188,6 +189,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       hit,
       ...(reason ? { reason } : {}),
       ...(lost ? { lost: true } : {}),
+      ...(cut ? { cut: true } : {}),
       prof: profileKind(),
       // 過程摘要
       peak: r3(s.peak),
@@ -244,9 +246,24 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       return;
     }
     // 還沒真的下擊、PF 又創新高 → 手還在往上抬，從這裡重新起算
+    // ⚠ 這一幀本身可能就觸發了（例如門檻剛被調高、手正往上抬就到線）：觸發要帶著，
+    //   App 0.7.3 以前這裡把它丟掉，報表上那一擊就沒有對應的過程（forgeAnalysis 2026-12-22，右手 1.23 秒）。
     if (!descended && f.pf > s.peak) {
-      hand[side] = newHand(f);
+      hand[side] = { ...newHand(f), hitAt: f.hit ? 0 : -1 };
       return;
+    }
+    // 關鍵幀（觸發那一幀；沒響則谷底）會被切掉 → 這一下到上一幀為止先收尾（標 cut），這一幀起算新的一下。
+    // 加這一幀之前判斷：這一幀本身成為新的關鍵幀（第一次觸發、或沒響時的新谷底）就不必收尾。
+    // App 0.7.3 以前直接切掉並把位置夾成 0：「有響」還在，時間、谷底、手速卻換成後面停手那段的值
+    // （forgeAnalysis 2026-12-22，左手 2.91 秒響的一擊被記成 3.38 秒、手速 2.31 < 門檻 3.53 卻有響）。
+    if (s.frames.length >= TRACE_TUNING.MAX_FRAMES) {
+      const fIsKey = s.hitAt < 0 && (f.hit || f.pf < s.minPF);
+      const keyAt = s.hitAt >= 0 ? s.hitAt : s.minAt;
+      if (!fIsKey && keyAt < s.frames.length + 1 - TRACE_TUNING.MAX_FRAMES) {
+        emitHand(side, s, false, true);
+        hand[side] = { ...newHand(f), hitAt: f.hit ? 0 : -1 };
+        return;
+      }
     }
     s.frames.push(f);
     const i = s.frames.length - 1;
@@ -256,13 +273,13 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
     }
     if (f.hit && s.hitAt < 0) s.hitAt = i;
     if (s.frames.length > TRACE_TUNING.MAX_FRAMES) {
-      // 留最後這些幀；起點 PF（peak）已記在 s.peak，不受影響
       const drop = s.frames.length - TRACE_TUNING.MAX_FRAMES;
+      // 留最後這些幀（關鍵幀還在，見上）；起點 PF（peak）已記在 s.peak，不受影響
       s.frames.splice(0, drop);
-      s.minAt = Math.max(0, s.minAt - drop);
-      if (s.hitAt >= 0) s.hitAt = Math.max(0, s.hitAt - drop);
-      if (s.minAt === 0 && s.frames[0].pf !== s.minPF) {
-        // 谷底被切掉（極少見：過程很長）→ 重新找
+      s.minAt -= drop;
+      if (s.hitAt >= 0) s.hitAt -= drop;
+      if (s.minAt < 0) {
+        // 有響、谷底在觸發之前被切掉 → 在留下的幀裡重新找
         let m = 0;
         s.frames.forEach((x, j) => x.pf < s.frames[m].pf && (m = j));
         s.minAt = m;
@@ -318,7 +335,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
     return v;
   }
 
-  function emitKnee(side, s, lost) {
+  function emitKnee(side, s, lost, cut = false) {
     const fs = s.frames;
     const hitAt = fs.findIndex((f) => f.hit);
     const wouldAt = fs.findIndex((f) => f.would);
@@ -337,6 +354,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       hit: hitAt >= 0,
       ...(reason ? { reason } : {}),
       ...(s.off ? { off: true, would: wouldAt >= 0 } : {}),
+      ...(cut ? { cut: true } : {}),
       ...(lost ? { lost: true } : {}),
       prof: profileKind(),
       dy: r3(fs[maxAt].dy),
@@ -389,7 +407,16 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       return;
     }
     s.frames.push(f);
-    if (s.frames.length > TRACE_TUNING.MAX_FRAMES) s.frames.shift();
+    if (s.frames.length > TRACE_TUNING.MAX_FRAMES) {
+      // 觸發（或「開著會觸發」）那一幀會被切掉 → 先收尾，這一幀起算新的一段（同手的 cut）
+      if (s.frames[0].hit || s.frames[0].would) {
+        s.frames.pop();
+        emitKnee(side, s, false, true);
+        knee[side] = { off: k.off, frames: [f] };
+        return;
+      }
+      s.frames.shift();
+    }
   }
 
   // ─── 逐幀紀錄 ───────────────────────────────────────────────────────
