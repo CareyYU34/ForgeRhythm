@@ -67,12 +67,62 @@ export const TRACE_TUNING = {
  *   dyL/R    膝蓋時間窗下落量（單位 = 肩寬）
  *   khL/R    膝蓋本幀觸發 1／0
  *   sc       肩寬（state.bodyScale，畫面座標）：手速、膝蓋下落量的換算分母
- * 速度門檻、PF_HIT 等不逐幀變的門檻看 adapt 事件的 thr。
+ *   shL/R    手的速度門檻（SPEED_HIT × SPEED_HIT_SCALE，pk 要 ≥ 它）（App 0.7.2 起）
+ *   okL/R    手的觸發條件逐項達標（位元，見 HAND_OK）（App 0.7.2 起）
+ *   kokL/R   膝的觸發條件逐項達標（位元，見 KNEE_OK；膝蓋觸發關閉或看不到為 null）（App 0.7.2 起）
+ * PF_HIT 本身等不逐幀變的門檻看 adapt 事件的 thr。
  */
-export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR", "sc"];
+export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR", "sc", "shL", "shR", "okL", "okR", "kokL", "kokR"];
+
+/**
+ * 手的觸發條件（conditions.js monitoringTriggerConditions）逐項有沒有達標，一幀一個整數（位元相加）。
+ * 全部達標 = 15（觸發那一幀一定是 15：判斷當下的狀態，不是觸發後被清掉的 canHit／lastHitMs）。
+ *   1 line   PF ≤ 判定線（PF_HIT ＋ 寬容量 ＋ 提膝補償）
+ *   2 speed  下擊段峰值手速 ≥ 速度門檻
+ *   4 ready  不在冷卻（距上一擊 ≥ COOLDOWN_MS）
+ *   8 arm    已武裝（上一擊後 PF 回到線之上過）
+ */
+export const HAND_OK = Object.freeze({ line: 1, speed: 2, ready: 4, arm: 8 });
+/**
+ * 膝的觸發條件（monitoringKneeKickConditions ＋ poseLoop 的手擊遮罩）逐項達標，全部 = 127。
+ *   1 drop    時間窗下落量 ≥ windowDropHit
+ *   2 speed   下落 ≥ windowDropStrongHit，或峰值下降速度 ≥ peakSpeedHit
+ *   4 xy      水平／垂直移動比 ≤ maxXyRatio
+ *   8 dfr     下降幀比例 ≥ downFrameRatioHit
+ *   16 ready  不在冷卻
+ *   32 arm    已武裝（下落回到 windowDropRelease 以下過）
+ *   64 free   沒被同側手擊遮罩
+ */
+export const KNEE_OK = Object.freeze({ drop: 1, speed: 2, xy: 4, dfr: 8, ready: 16, arm: 32, free: 64 });
 
 const r3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
 const b01 = (v) => (v == null ? null : v ? 1 : 0);
+
+/** 手一幀（detectFrame.hand[side]，pf 不為 null）的 HAND_OK 位元 */
+function handOkBits(h, t) {
+  if (h.hit) return 15;
+  return (
+    (h.pf <= h.line ? HAND_OK.line : 0) |
+    (h.spPk >= h.spHit ? HAND_OK.speed : 0) |
+    (t - h.lastHitMs >= h.cool ? HAND_OK.ready : 0) |
+    (h.arm ? HAND_OK.arm : 0)
+  );
+}
+
+/** 膝一幀（detectFrame.knee[side]，膝蓋觸發開著）的 KNEE_OK 位元 */
+function kneeOkBits(k, t) {
+  if (k.hit) return 127;
+  const thr = k.thr;
+  return (
+    (k.dy >= thr.windowDropHit ? KNEE_OK.drop : 0) |
+    (k.dy >= thr.windowDropStrongHit || k.pk >= thr.peakSpeedHit ? KNEE_OK.speed : 0) |
+    (k.xy <= thr.maxXyRatio ? KNEE_OK.xy : 0) |
+    (k.dfr >= thr.downFrameRatioHit ? KNEE_OK.dfr : 0) |
+    (t - k.lastHitMs >= thr.cooldownMs ? KNEE_OK.ready : 0) |
+    (k.arm ? KNEE_OK.arm : 0) |
+    (!k.mask ? KNEE_OK.free : 0)
+  );
+}
 const SIDES = /** @type {const} */ (["left", "right"]);
 const SIDE_TAG = { left: "L", right: "R" };
 
@@ -148,12 +198,16 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       spHit: r3(key.spHit),
       restY: r3(key.restY),
       vis: r3(key.vis),
-      // 完整過程：相對起點的毫秒、PF、單幀手速、判定線（提膝補償會讓線在過程中移動）
+      // 完整過程：相對起點的毫秒、PF、單幀手速、判定線（提膝補償會讓線在過程中移動）、
+      // 下擊段峰值手速 pk 與速度門檻 sh（比對的是 pk ≥ sh）、各條件逐項達標 ok（HAND_OK 位元）（後三項 App 0.7.2 起）
       tr: {
         dt: fs.map((f) => Math.round(f.t - t0)),
         pf: fs.map((f) => r3(f.pf)),
         sp: fs.map((f) => r3(f.sp)),
         line: fs.map((f) => r3(f.line)),
+        pk: fs.map((f) => r3(f.spPk)),
+        sh: fs.map((f) => r3(f.spHit)),
+        ok: fs.map((f) => f.ok),
       },
     });
   }
@@ -165,7 +219,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       hand[side] = null;
       return;
     }
-    const f = { t, pf: h.pf, sp: h.sp, spPk: h.spPk, line: h.line, base: h.base, adj: h.adj, spHit: h.spHit, cool: h.cool, arm: h.arm, hit: h.hit, lastHitMs: h.lastHitMs, restY: h.restY, vis };
+    const f = { t, pf: h.pf, sp: h.sp, spPk: h.spPk, line: h.line, base: h.base, adj: h.adj, spHit: h.spHit, cool: h.cool, arm: h.arm, hit: h.hit, lastHitMs: h.lastHitMs, restY: h.restY, vis, ok: handOkBits(h, t) };
     if (!s) {
       hand[side] = { ...newHand(f), hitAt: f.hit ? 0 : -1 };
       return;
@@ -255,10 +309,14 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       dfrHit: r3(thr.downFrameRatioHit),
       scale: r3(key.scale),
       vis: r3(key.vis),
+      // 完整過程：下落量 dy、峰值下降速度 pk、水平比 xy、下降幀比例 dfr、各條件逐項達標 ok（KNEE_OK 位元）（後三項 App 0.7.2 起）
       tr: {
         dt: fs.map((f) => Math.round(f.t - t0)),
         dy: fs.map((f) => r3(f.dy)),
         pk: fs.map((f) => r3(f.pk)),
+        xy: fs.map((f) => r3(f.xy)),
+        dfr: fs.map((f) => r3(f.dfr)),
+        ok: fs.map((f) => f.ok),
       },
     });
   }
@@ -270,7 +328,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       knee[side] = null;
       return;
     }
-    const f = { t, dy: k.dy, pk: k.pk, xy: k.xy, dfr: k.dfr, arm: k.arm, mask: k.mask, hit: k.hit, thr: k.thr, lastHitMs: k.lastHitMs, scale: frame.scale, vis: frame.vis };
+    const f = { t, dy: k.dy, pk: k.pk, xy: k.xy, dfr: k.dfr, arm: k.arm, mask: k.mask, hit: k.hit, thr: k.thr, lastHitMs: k.lastHitMs, scale: frame.scale, vis: frame.vis, ok: kneeOkBits(k, t) };
     const on = f.hit || f.dy >= TRACE_TUNING.KNEE_NEAR_RATIO * k.thr.windowDropHit;
     if (!s) {
       if (on) knee[side] = { frames: [f] };
@@ -308,6 +366,9 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       r3(kL?.dy), r3(kR?.dy),
       b01(kL?.hit), b01(kR?.hit),
       r3(d.scale),
+      r3(L?.spHit), r3(R?.spHit),
+      L ? handOkBits(L, d.t) : null, R ? handOkBits(R, d.t) : null,
+      d.kOn && kL?.thr ? kneeOkBits(kL, d.t) : null, d.kOn && kR?.thr ? kneeOkBits(kR, d.t) : null,
     ];
   }
 
