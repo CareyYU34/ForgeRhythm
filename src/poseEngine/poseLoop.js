@@ -1012,20 +1012,27 @@ export function createPredictWebcam({
           // 膝蓋觸發關閉：不判斷、不產生事件。
           // ⚠ 必須主動清 didHit，否則上一幀殘留的 didHit 會在下面被派發出去。
           //   history 照常累積（在 guard 外），重新開啟時立刻有可用的視窗。
+          // 手擊遮罩（見 KNEE_HAND_MASK_MS）：同側手正在下擊或剛落手。
+          // 膝蓋觸發關閉時也算（只給 detectFrame 快照：strikeTracer 照樣記膝蓋「會不會響」）。
+          const kneeHandMasked = (handState) => {
+            const lastHandMs = Math.max(
+              handState?.lastHitMs ?? -Infinity,
+              handState?.strikeLandMs ?? -Infinity,
+            );
+            return (
+              !!handState?.strikeDescending ||
+              webTimeMs - lastHandMs < KNEE_HAND_MASK_MS
+            );
+          };
+
           if (!state.kneeTriggerEnabled) {
             state.leftKneeState = { ...state.leftKneeState, didHit: false };
             state.rightKneeState = { ...state.rightKneeState, didHit: false };
           } else {
-            // 手擊遮罩（見 KNEE_HAND_MASK_MS）：遮罩中先把武裝拿掉再判斷，
+            // 遮罩中先把武裝拿掉再判斷，
             // 判斷照跑（特徵照記、回穩照樣重新武裝），只是這幀不可能觸發。
             const judgeKnee = (kneeState, handState, metrics, thr) => {
-              const lastHandMs = Math.max(
-                handState?.lastHitMs ?? -Infinity,
-                handState?.strikeLandMs ?? -Infinity,
-              );
-              const handMasked =
-                !!handState?.strikeDescending ||
-                webTimeMs - lastHandMs < KNEE_HAND_MASK_MS;
+              const handMasked = kneeHandMasked(handState);
               const next = monitoringKneeKickConditions(
                 handMasked ? { ...kneeState, canHit: false } : kneeState,
                 metrics,
@@ -1076,7 +1083,8 @@ export function createPredictWebcam({
                   restY: state.kneeRestY?.[side] ?? null,
                 }
               : null;
-          const kneeSnap = (m, thr, ks) =>
+          // 膝蓋觸發關閉時 arm／hit 沒有意義（不判斷），mask 照算：strikeTracer 自己模擬「會不會響」
+          const kneeSnap = (m, thr, ks, hs) =>
             m
               ? {
                   dy: m.windowDy,
@@ -1085,7 +1093,7 @@ export function createPredictWebcam({
                   dfr: m.downFrameRatio,
                   thr,
                   arm: state.kneeTriggerEnabled ? !!ks?.canHit : null,
-                  mask: state.kneeTriggerEnabled ? !!ks?.handMasked : null,
+                  mask: state.kneeTriggerEnabled ? !!ks?.handMasked : kneeHandMasked(hs),
                   hit: !!(state.kneeTriggerEnabled && ks?.didHit),
                   lastHitMs: ks?.lastHitMs ?? -Infinity,
                 }
@@ -1100,8 +1108,8 @@ export function createPredictWebcam({
               right: handSnap("right", rightParams, state.rightThighCordon, handOk.right, rightHandSpeed, state.rightState, rightKneeAdj),
             },
             knee: {
-              left: kneeSnap(leftKneeMetrics, leftKneeThr, state.leftKneeState),
-              right: kneeSnap(rightKneeMetrics, rightKneeThr, state.rightKneeState),
+              left: kneeSnap(leftKneeMetrics, leftKneeThr, state.leftKneeState, state.leftState),
+              right: kneeSnap(rightKneeMetrics, rightKneeThr, state.rightKneeState, state.rightState),
             },
           };
 

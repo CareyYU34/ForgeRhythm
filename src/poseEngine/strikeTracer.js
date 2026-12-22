@@ -30,7 +30,9 @@
  *
  * windowDy ≥ NEAR_RATIO × windowDropHit（同 adaptiveMonitor 的近失比例）開始，
  * 回到 windowDropRelease 以下（或膝蓋看不到）結束；記下落最大那一幀的特徵。
- * 膝蓋觸發關閉時不記（不可能觸發，手拍大腿帶動的膝蓋晃動只會是雜訊）。
+ * 膝蓋觸發關閉時也記（App 0.7.3 起）：poseLoop 不判斷，kneeView 照同樣的條件模擬武裝與冷卻，
+ * 記下「開著的話會不會響」：off: true、hit 一定 false；會響的 would: true、reason "off"，
+ * 不會響的照樣給卡在哪的 reason。手擊遮罩照 poseLoop 算的（detectFrame 關著時也有 mask）。
  * 沒響的原因（依 monitoringKneeKickConditions）：masked（同側手擊遮罩）、cooldown、unarmed、
  *   drop（下落不夠）、speed（下落沒到 strong 且峰值速度不夠）、xy（水平移動太多）、dfr（下降幀比例不夠）。
  *
@@ -69,7 +71,8 @@ export const TRACE_TUNING = {
  *   sc       肩寬（state.bodyScale，畫面座標）：手速、膝蓋下落量的換算分母
  *   shL/R    手的速度門檻（SPEED_HIT × SPEED_HIT_SCALE，pk 要 ≥ 它）（App 0.7.2 起）
  *   okL/R    手的觸發條件逐項達標（位元，見 HAND_OK）（App 0.7.2 起）
- *   kokL/R   膝的觸發條件逐項達標（位元，見 KNEE_OK；膝蓋觸發關閉或看不到為 null）（App 0.7.2 起）
+ *   kokL/R   膝的觸發條件逐項達標（位元，見 KNEE_OK；看不到為 null）（App 0.7.2 起；0.7.3 起膝蓋觸發關閉時也有，
+ *            是模擬的「開著的話」，127 = 會觸發；khL/R 照實記 0）
  * PF_HIT 本身等不逐幀變的門檻看 adapt 事件的 thr。
  */
 export const FRAME_COLS = ["t", "pfL", "pfR", "spL", "spR", "pkL", "pkR", "lnL", "lnR", "aL", "aR", "hL", "hR", "dyL", "dyR", "khL", "khR", "sc", "shL", "shR", "okL", "okR", "kokL", "kokR"];
@@ -136,8 +139,10 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
   let lastT = null;
   /** 每側手：{ start, frames: [{ t, pf, sp, spPk, line, arm, hit, cool, lastHitMs }], minPF, active } */
   const hand = { left: null, right: null };
-  /** 每側膝：{ frames: [{ t, dy, pk, xy, dfr, arm, mask, hit, thr }] } */
+  /** 每側膝：{ off, frames: [{ t, dy, pk, xy, dfr, arm, mask, hit, would, thr, ok }] } */
   const knee = { left: null, right: null };
+  /** 膝蓋觸發關閉時模擬的武裝／上一次「會觸發」的時間（見 kneeView） */
+  const kneeSim = { left: { arm: false, last: -Infinity }, right: { arm: false, last: -Infinity } };
 
   const profileKind = () => (state.calibrationProfile?.calibratedAt ? "calib" : "default");
 
@@ -279,20 +284,59 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
     return null;
   }
 
+  /**
+   * 這一幀膝蓋給紀錄用的樣子（null = 看不到）。膝蓋觸發開著：照 poseLoop 的判斷結果。
+   * 關著：poseLoop 不判斷，這裡照 monitoringKneeKickConditions 的順序模擬一份武裝／冷卻
+   * （手擊遮罩照 poseLoop 算的），would = 「開著的話這一幀會觸發」。模擬只給紀錄看，不發聲。
+   */
+  function kneeView(side, k, t, kOn) {
+    if (!k || !k.thr) return null;
+    const sim = kneeSim[side];
+    if (kOn) {
+      sim.arm = false; // 重新關掉時從頭模擬
+      sim.last = -Infinity;
+      return { ...k, off: false, would: false, ok: kneeOkBits(k, t) };
+    }
+    const thr = k.thr;
+    if (k.mask) sim.arm = false;
+    let would = false;
+    if (t - sim.last >= thr.cooldownMs) {
+      if (k.dy <= thr.windowDropRelease) sim.arm = true;
+      would =
+        sim.arm &&
+        k.dy >= thr.windowDropHit &&
+        (k.dy >= thr.windowDropStrongHit || k.pk >= thr.peakSpeedHit) &&
+        k.xy <= thr.maxXyRatio &&
+        k.dfr >= thr.downFrameRatioHit;
+      if (would) {
+        sim.last = t;
+        sim.arm = false;
+      }
+    }
+    const v = { ...k, hit: false, arm: sim.arm, lastHitMs: sim.last, off: true, would };
+    v.ok = would ? 127 : kneeOkBits(v, t);
+    return v;
+  }
+
   function emitKnee(side, s, lost) {
     const fs = s.frames;
     const hitAt = fs.findIndex((f) => f.hit);
+    const wouldAt = fs.findIndex((f) => f.would);
+    const trigAt = hitAt >= 0 ? hitAt : wouldAt;
     let maxAt = 0;
     fs.forEach((f, j) => f.dy > fs[maxAt].dy && (maxAt = j));
-    const key = fs[hitAt >= 0 ? hitAt : maxAt];
+    const key = fs[trigAt >= 0 ? trigAt : maxAt];
     const t0 = fs[0].t;
     const thr = key.thr;
+    // 膝蓋觸發關閉：hit 一定 false；會響的 reason = "off"、would: true，不會響的照樣記卡在哪
+    const reason = hitAt >= 0 ? null : wouldAt >= 0 ? "off" : (kneeBlock(fs[maxAt]) ?? "drop");
     onStrike({
       type: "knee",
       side: SIDE_TAG[side],
       t: Math.round(key.t),
       hit: hitAt >= 0,
-      ...(hitAt < 0 ? { reason: kneeBlock(fs[maxAt]) ?? "drop" } : {}),
+      ...(reason ? { reason } : {}),
+      ...(s.off ? { off: true, would: wouldAt >= 0 } : {}),
       ...(lost ? { lost: true } : {}),
       prof: profileKind(),
       dy: r3(fs[maxAt].dy),
@@ -322,16 +366,21 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
   }
 
   function feedKnee(side, k, t, frame) {
-    const s = knee[side];
-    if (!frame.kOn || !k || !k.thr) {
+    let s = knee[side];
+    if (!k) {
       if (s) emitKnee(side, s, true);
       knee[side] = null;
       return;
     }
-    const f = { t, dy: k.dy, pk: k.pk, xy: k.xy, dfr: k.dfr, arm: k.arm, mask: k.mask, hit: k.hit, thr: k.thr, lastHitMs: k.lastHitMs, scale: frame.scale, vis: frame.vis, ok: kneeOkBits(k, t) };
-    const on = f.hit || f.dy >= TRACE_TUNING.KNEE_NEAR_RATIO * k.thr.windowDropHit;
+    // 中途開關膝蓋觸發：前一段先收尾
+    if (s && s.off !== k.off) {
+      emitKnee(side, s, false);
+      knee[side] = s = null;
+    }
+    const f = { t, dy: k.dy, pk: k.pk, xy: k.xy, dfr: k.dfr, arm: k.arm, mask: k.mask, hit: k.hit, would: k.would, thr: k.thr, lastHitMs: k.lastHitMs, scale: frame.scale, vis: frame.vis, ok: k.ok };
+    const on = f.hit || f.would || f.dy >= TRACE_TUNING.KNEE_NEAR_RATIO * k.thr.windowDropHit;
     if (!s) {
-      if (on) knee[side] = { frames: [f] };
+      if (on) knee[side] = { off: k.off, frames: [f] };
       return;
     }
     if (!on && f.dy <= k.thr.windowDropRelease) {
@@ -346,7 +395,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
   // ─── 逐幀紀錄 ───────────────────────────────────────────────────────
 
   /** detectFrame → 一列（FRAME_COLS 的順序）。手看不到（pf = null）時該手整組 null */
-  function frameRow(d) {
+  function frameRow(d, kv) {
     const h = (side) => {
       const x = d.hand[side];
       return x && x.pf != null ? x : null;
@@ -368,7 +417,7 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       r3(d.scale),
       r3(L?.spHit), r3(R?.spHit),
       L ? handOkBits(L, d.t) : null, R ? handOkBits(R, d.t) : null,
-      d.kOn && kL?.thr ? kneeOkBits(kL, d.t) : null, d.kOn && kR?.thr ? kneeOkBits(kR, d.t) : null,
+      kv.left?.ok ?? null, kv.right?.ok ?? null,
     ];
   }
 
@@ -378,11 +427,13 @@ export function createStrikeTracer({ state, onStrike, onFrame = null }) {
       const d = state.detectFrame;
       if (!d || d.t === lastT) return;
       lastT = d.t;
+      const kv = { left: null, right: null };
       for (const side of SIDES) {
         feedHand(side, d.hand[side], d.t, d.vis);
-        feedKnee(side, d.knee[side], d.t, d);
+        kv[side] = kneeView(side, d.knee[side], d.t, d.kOn);
+        feedKnee(side, kv[side], d.t, d);
       }
-      if (onFrame) onFrame(frameRow(d));
+      if (onFrame) onFrame(frameRow(d, kv));
     },
 
     /** 收掉進行中的過程（關鏡頭、換玩家）：有下擊深度或已觸發的照記，標 lost */
