@@ -809,7 +809,10 @@ function hudLoop() {
   const isGrooveSong = !!session && session === grooveSongSession;
   // 自由節奏：這一幀只讀一次影片時間，補音排程與挑戰軌道用同一個值
   const grooveSongSec = isGrooveSong && playing ? getActiveTransport()?.getCurrentTime() : undefined;
-  if (Number.isFinite(grooveSongSec)) grooveSongSession.frame(grooveSongSec);
+  if (Number.isFinite(grooveSongSec)) {
+    grooveSongSession.frame(grooveSongSec);
+    songUI.updateOutro(grooveSongSec * 1000, grooveSongSession.getChartEndMs());
+  }
   grooveHud.frame(
     performance.now(),
     !!state.stream && (isGrooveSong || (!session && state.freeStyle === "groove")),
@@ -830,6 +833,7 @@ function hudLoop() {
 
   // 倒數自行依時間決定顯示 / 隱藏 / 「開始」，不受階段切換控制
   songUI.updateCountdown(tMs);
+  songUI.updateOutro(tMs, session.getChartEndMs());
 
   const barGrid = session.getBarGrid();
   const chart = session.getChart();

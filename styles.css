@@ -1561,6 +1561,31 @@ select {
     opacity 0.18s;
 }
 
+/* 謝幕字樣：歌曲播完時淡入，停留後淡出（songUI.showOutro） */
+.song-outro {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 4%;
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(36px, 11vh, 110px);
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.song-outro[data-show="1"] {
+  opacity: 1;
+}
+
 /* ⚠ 用 transition 而非 @keyframes。
    自走動畫時長固定，影片暫停或 seek 後會與拍點脫節 ——
    狀態必須由影片時間驅動，這裡只負責觸發一次 transition 再回彈。 */
@@ -1837,6 +1862,7 @@ select {
 
 @media (prefers-reduced-motion: reduce) {
   .song-countdown-num,
+  .song-outro,
   .song-note,
   .song-cursor-bar i,
   .song-lib-item,

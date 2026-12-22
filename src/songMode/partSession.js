@@ -47,6 +47,9 @@ export const PART_PHASES = {
   PLAYING: "PLAYING",
 };
 
+/** 最後一顆音之後的留白（ms），過了才算播完 */
+const END_TAIL_MS = 2000;
+
 export function createPartSession({
   state,
   audio,
@@ -170,7 +173,7 @@ export function createPartSession({
       const lastBackMs = chart.backingList.length
         ? chart.backingList[chart.backingList.length - 1].time
         : 0;
-      durationMs = Math.max(chart.duration, lastBackMs) + 2000;
+      durationMs = Math.max(chart.duration, lastBackMs) + END_TAIL_MS;
 
       // ── 建立時鐘 transport（從前導預覽的負時間起跑，音量接背景匯流排）──
       const adapter = createClockTransport({
@@ -287,6 +290,9 @@ export function createPartSession({
     durationMs = 0;
     lastAlignedBlock = null;
     phase = PART_PHASES.IDLE;
+
+    if (reason === "ended") songUI.showOutro();
+    else songUI.resetOutro();
   }
 
   return {
@@ -301,6 +307,8 @@ export function createPartSession({
     getBarGrid: () => barGrid,
     getSong: () => currentSong,
     getFirstOnsetMs,
+    /** 整首（自己的分部＋背景）最後一顆音的時間（謝幕字樣用） */
+    getChartEndMs: () => (chart ? durationMs - END_TAIL_MS : Infinity),
     isPlaying: () => phase === PART_PHASES.PLAYING,
     isActive: () => phase !== PART_PHASES.IDLE,
   };

@@ -42,6 +42,8 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
   let form = null;
   let player = null;
   let currentSong = null;
+  /** 鼓譜最後一顆音的時間（ms，謝幕字樣用） */
+  let chartEndMs = Infinity;
   let armTimerId = null;
   /** 每次 enter 遞增：await 中途被退出／切歌時，舊的 enter 不再往下做 */
   let token = 0;
@@ -128,6 +130,7 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
       const [chartJson, formJson] = await Promise.all([fetchJson(song.chart, "譜面"), fetchJson(song.form, "歌曲地圖")]);
       if (my !== token) return;
       form = buildSongForm(chartJson, formJson);
+      chartEndMs = Math.max(...form.sections.flatMap((s) => s.steps.map((st) => st.time))) * 1000;
       player = createGrooveSongPlayer({ form, audio });
 
       getTransport()?.destroy();
@@ -209,6 +212,8 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     player = null;
     currentSong = null;
     phase = PHASES.IDLE;
+    if (reason === "ended") songUI.showOutro();
+    else songUI.resetOutro();
   }
 
   /** steps[i] 到下一步的拍數；最後一步算到 endTick（段落／代表小節結束） */
@@ -346,6 +351,7 @@ export function createGrooveSongSession({ state, audio, getTransport, setTranspo
     getPhase: () => phase,
     getSong: () => currentSong,
     getForm: () => form,
+    getChartEndMs: () => chartEndMs,
     /** 給 syncPerfLog 等共用程式：這個玩法沒有 chart 物件 */
     getChart: () => null,
     isPlaying: () => phase === PHASES.PLAYING,

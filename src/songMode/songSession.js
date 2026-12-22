@@ -269,6 +269,8 @@ export function createSongSession({
     lastAlignedBlock = null;
     phase = SONG_PHASES.IDLE;
 
+    if (reason === "ended") songUI.showOutro();
+    else songUI.resetOutro();
     if (reason === "error") {
       // notice 已在 enter 的 catch 內發出，此處不重複
     }
@@ -286,6 +288,8 @@ export function createSongSession({
     getBarGrid: () => barGrid,
     getSong: () => currentSong,
     getFirstOnsetMs,
+    /** 鼓譜最後一顆音的時間（謝幕字樣用） */
+    getChartEndMs: () => chart?.duration ?? Infinity,
     /** hitRouter 與主迴圈的唯一判斷依據 */
     isPlaying: () => phase === SONG_PHASES.PLAYING,
     isActive: () => phase !== SONG_PHASES.IDLE,

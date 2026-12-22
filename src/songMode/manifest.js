@@ -84,4 +84,20 @@ export const SONG_LIBRARY = [
     noteCount: 460,
     duration: "5:17",
   },
+  {
+    /**
+     * 自由節奏玩法（同上）。鳳飛飛版，影片剪掉片頭 15.68 秒（完整版 video_full.mp4）。鼓譜是另一個編曲，
+     * chart.json 已依原曲重排小節（對照見 bar_map.json）；groove／fill 是人工標在 form.json。
+     */
+    id: "wangchunfeng-groove",
+    title: "望春風",
+    mode: "grooveSong",
+    video: "./assets/songs/wangchunfeng/video_nodrums_ft.mp4",
+    chart: "./assets/songs/wangchunfeng/chart.json",
+    form: "./assets/songs/wangchunfeng/form.json",
+    cover: null,
+    bpm: 67,
+    noteCount: 356,
+    duration: "4:12",
+  },
 ];

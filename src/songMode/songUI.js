@@ -53,6 +53,9 @@ function limbIconClass(midi, limbMode) {
   return midiRequiresKnee(midi) ? "limb-foot" : "limb-hand";
 }
 
+/** 鼓譜跑完時的謝幕字樣 */
+const OUTRO_TEXT = "來賓請掌聲鼓勵";
+
 const $ = (id) => document.getElementById(id);
 
 export function createSongUI({ getLimbMode } = {}) {
@@ -70,6 +73,9 @@ export function createSongUI({ getLimbMode } = {}) {
     // ── 前導倒數（B 案）──
     countdown: $("songCountdown"),
     countdownNum: $("songCountdownNum"),
+
+    // ── 謝幕字樣（鼓譜跑完才出現）──
+    outro: $("songOutro"),
 
     // ── 節拍格線（C 案）──
     ribbonRow: $("songRibbonRow"),
@@ -120,6 +126,16 @@ export function createSongUI({ getLimbMode } = {}) {
 
   function closeLibrary() {
     el.libPanel?.classList.add("is-hidden");
+  }
+
+  let outroTimer = null;
+  /** 這次播放已經顯示過（淡出後不再重複；往回 seek 或重新進歌才清掉） */
+  let outroDone = false;
+
+  function hideOutro() {
+    clearTimeout(outroTimer);
+    outroTimer = null;
+    if (el.outro) el.outro.dataset.show = "0";
   }
 
   function hideCountdown() {
@@ -241,6 +257,7 @@ export function createSongUI({ getLimbMode } = {}) {
 
     enterSongLayout(title) {
       closeLibrary();
+      this.resetOutro();
       el.ytPanel?.classList.remove("is-hidden");
       el.playerHost?.classList.add("is-hidden");
       el.video?.classList.remove("is-hidden");
@@ -272,6 +289,36 @@ export function createSongUI({ getLimbMode } = {}) {
       renderedBlockIdx = null;
       blockNoteNodes = [];
       lastCursorPainted = -1;
+    },
+
+    // ═══ 謝幕字樣 ═══════════════════════════════════════════════════════
+
+    /**
+     * 每幀呼叫（main.js hudLoop）：鼓譜最後一顆音過了 OUTRO_DELAY_MS 就顯示，不等影片播完。
+     * 往回 seek 到鼓譜結束之前 → 收起，之後會再出現一次。
+     */
+    updateOutro(currentTimeMs, chartEndMs) {
+      if (!Number.isFinite(currentTimeMs) || !Number.isFinite(chartEndMs)) return;
+      if (currentTimeMs >= chartEndMs + TUNING.OUTRO_DELAY_MS) this.showOutro();
+      else if (outroDone) this.resetOutro();
+    },
+
+    /** 收起並允許再次顯示（進歌、手動退出、切歌、往回 seek） */
+    resetOutro() {
+      hideOutro();
+      outroDone = false;
+    },
+
+    /**
+     * 每次播放只顯示一次。各 session 的 exit("ended") 也會呼叫：
+     * 還沒顯示過才補上（影片比鼓譜早結束時），已經在畫面上的就讓它留到時間到。
+     */
+    showOutro() {
+      if (!el.outro || outroDone) return;
+      outroDone = true;
+      el.outro.textContent = OUTRO_TEXT;
+      el.outro.dataset.show = "1";
+      outroTimer = setTimeout(hideOutro, TUNING.OUTRO_HOLD_MS);
     },
 
     // ═══ 等待姿態就緒 ═══════════════════════════════════════════════════
@@ -520,6 +567,7 @@ export function createSongUI({ getLimbMode } = {}) {
 
     enterPartLayout(title) {
       closeLibrary();
+      this.resetOutro();
       partBaseTitle = title ?? "";
       el.ytPanel?.classList.remove("is-hidden");
       el.playerHost?.classList.add("is-hidden");
