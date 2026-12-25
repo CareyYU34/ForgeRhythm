@@ -201,8 +201,7 @@ export function createInitialPoseState() {
       lastHitMs: -Infinity,
       zoneId: "heel",
     },
-    // 預設全身節點 + 隱藏鏡頭畫面（黑底），人體以節點呈現。
-    drawPoseDebugEnabled: true,
+    // 預設隱藏鏡頭畫面（黑底），人體以全身節點呈現（節點一律畫）。
     showCameraFeed: false,
     showPFOverlay: false,
     // 膝蓋觸發開關：false = 膝蓋完全不判斷、不產生任何打擊事件
@@ -232,7 +231,6 @@ export function createInitialPoseState() {
 // 兩者都會被 adaptiveMonitor 一路漂移（可見度閾值、PF_HIT、膝蓋門檻），
 // 重開鏡頭要和重新整理網頁一樣從頭來（冷啟動重新套預設 profile）。
 const USER_PREFERENCE_KEYS = [
-  "drawPoseDebugEnabled",
   "showCameraFeed",
   "showPFOverlay",
   "kneeTriggerEnabled",
@@ -246,20 +244,6 @@ export function resetPoseState(state) {
   }
   // 重置為初始狀態，再把偏好蓋回去
   Object.assign(state, createInitialPoseState(), preserved);
-}
-
-function drawPose(pointBundle, canvasCtx, getVideoDrawRect) {
-  const p = pointBundle[1];
-  if (!p) return;
-
-  const rect = getVideoDrawRect();
-  const px = rect.x + p.x * rect.width;
-  const py = rect.y + p.y * rect.height;
-
-  canvasCtx.beginPath();
-  canvasCtx.arc(px, py, 15, 0, Math.PI * 2);
-  canvasCtx.fillStyle = "red";
-  canvasCtx.fill();
 }
 
 // PF 數值的節流快取：每 ~100ms 才更新一次顯示字串，避免視覺抖動
@@ -768,25 +752,23 @@ export function createPredictWebcam({
         const pickedLeftHand = [leftHip, leftHandBase, leftKnee];
         const pickedRightHand = [rightHip, rightHandBase, rightKnee];
 
-        if (state.drawPoseDebugEnabled) {
-          drawPoseLandmarks(
-            poseLandmarks,
-            canvasCtx,
-            getVideoDrawRect,
-            state.visibilityThreshold,
-            getAccentTarget &&
-              ((points) =>
-                _accent.apply(
-                  points,
-                  getAccentTarget(),
-                  webTimeMs,
-                  state.visibilityThreshold,
-                  { left: state.leftState, right: state.rightState },
-                )),
-            _flareMs,
-            webTimeMs,
-          );
-        }
+        drawPoseLandmarks(
+          poseLandmarks,
+          canvasCtx,
+          getVideoDrawRect,
+          state.visibilityThreshold,
+          getAccentTarget &&
+            ((points) =>
+              _accent.apply(
+                points,
+                getAccentTarget(),
+                webTimeMs,
+                state.visibilityThreshold,
+                { left: state.leftState, right: state.rightState },
+              )),
+          _flareMs,
+          webTimeMs,
+        );
 
         // 關鍵點失真或可見度不足 → 逐側、逐部位清掉 history，避免髒資料延續到下一幀。
         //   膝蓋只看膝點；手要膝 + 髖 + 手掌都在（PF 以髖→膝的大腿線為基準）。
@@ -838,11 +820,6 @@ export function createPredictWebcam({
           rightHandBase,
           state.emaRightKnee,
         ];
-
-        if (!state.drawPoseDebugEnabled) {
-          if (handOk.left) drawPose(pickedLeftHand, canvasCtx, getVideoDrawRect);
-          if (handOk.right) drawPose(pickedRightHand, canvasCtx, getVideoDrawRect);
-        }
 
         // 這一段保留原本手部命中判斷需要的單幀資料。
         // 手不能判斷的一側：cordon / prevHand 已由 clearHandTracking 清為 null。

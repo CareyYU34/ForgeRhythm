@@ -28,6 +28,10 @@ Song mode's `ARMED → PLAYING` gate polls this exact field. If you ever see "vi
 
 Toggling the camera off (`stopCam` → `resetPoseState`) is meant to equal a page reload: `calibrationProfile`, `visibilityThreshold` and all drifted thresholds are cleared (cold start runs again), calibration is aborted, and `predictWebcam.reset()` clears closure state (accent pose). Only display/toggle preferences in `USER_PREFERENCE_KEYS` survive.
 
+## Test mode (`?test=1`, `src/testMode.js`)
+
+Play without a camera: open `http://127.0.0.1:5500/?test=1`. Keyboard (F/J hands, D/K knees), auto-play (A cycles: off / perfect / slow / random) and section jumps (←/→) feed hits into `hitRouter.route` — the same seam `poseLoop` uses — so everything *after* detection behaves as in real play (songs, groove loop, count-in, fills, challenge track). It cannot test tracking, hit detection, calibration, player picking, or anything drawn from the body. The module is dynamically imported only with `?test=1`; models and camera are not loaded and nothing is written to hit reports. Audio needs one click/key press first.
+
 ## Two independent `requestAnimationFrame` loops
 
 Keep these separate — conflating them is an explicit anti-pattern noted in the code:

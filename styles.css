@@ -345,7 +345,7 @@ select {
   border-bottom: 1px solid var(--ui-line);
 }
 
-/* 設定面板分區小標題（一般 / 歌曲模式 / 音色 / 除錯）：上 24 下 8，靠近自己的內容 */
+/* 設定面板分區小標題（一般 / 自由模式 / 音色 / 除錯）：上 24 下 8，靠近自己的內容 */
 .settings-section-title {
   font-size: 13px;
   font-weight: 500;
@@ -2281,7 +2281,7 @@ select {
 /* 除錯開關：三格小卡片 */
 .settings-toggle-tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .settings-inline-group.settings-toggle-tiles > .settings-control-row {

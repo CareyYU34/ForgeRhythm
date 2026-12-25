@@ -39,9 +39,8 @@ export const SONG_LIBRARY = [
     mode: "part",
     chart: "./assets/songs/latin/chart.json",
     /**
-     * 寫死進階（八分，吃全部音符）＝原本譜該怎麼樣就怎麼樣，不受設定面板影響。
-     * ⚠ main.js 選到帶 difficulty 的歌時，會把 state.songDifficulty 設成它、
-     *   並讓設定面板的「進階難度」按鈕跟著切換。
+     * 寫死進階（八分，吃全部音符）＝原本譜該怎麼樣就怎麼樣。
+     * ⚠ 選歌時 main.js 會把 state.songDifficulty 設成這個值（沒寫 = basic）。
      */
     difficulty: "advanced",
     cover: null,
@@ -99,5 +98,23 @@ export const SONG_LIBRARY = [
     bpm: 67,
     noteCount: 356,
     duration: "4:12",
+  },
+  {
+    /**
+     * 自由節奏玩法（同上）。鳳飛飛版；譜是照這支影片寫的，全曲同一個 groove。
+     * ⚠ 第 65–66、81–82 小節的停頓比正常速度長，align-song-chart 會多抓半拍；
+     *   chart.json 從第 65 小節起是用原曲鼓點重新定位的，重跑對拍會蓋掉。
+     *   form.json 的第 89 小節（最後一下）是人工改成 fill。
+     */
+    id: "sigihong-groove",
+    title: "四季紅",
+    mode: "grooveSong",
+    video: "./assets/songs/sigihong/video_nodrums.mp4",
+    chart: "./assets/songs/sigihong/chart.json",
+    form: "./assets/songs/sigihong/form.json",
+    cover: null,
+    bpm: 113,
+    noteCount: 961,
+    duration: "3:24",
   },
 ];

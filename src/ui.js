@@ -316,31 +316,6 @@ function createButtonControl({ label, onClick, id }) {
   return row;
 }
 
-function createSelectControl({ label, value, options, onChange, id }) {
-  const row = document.createElement("div");
-  row.className = "settings-control-row";
-
-  const title = document.createElement("div");
-  title.className = "settings-control-label";
-  title.textContent = label;
-
-  const sel = document.createElement("select");
-  sel.className = "rack-select";
-  if (id) sel.id = id;
-  for (const opt of options) {
-    const o = document.createElement("option");
-    o.value = opt.value;
-    o.textContent = opt.label;
-    if (opt.value === value) o.selected = true;
-    sel.appendChild(o);
-  }
-  sel.addEventListener("change", () => onChange(sel.value));
-
-  row.appendChild(title);
-  row.appendChild(sel);
-  return row;
-}
-
 export function bindSoundUI({ rackEl, soundLibrary, zones, zoneSound }) {
   rackEl.innerHTML = "";
 
@@ -480,21 +455,13 @@ export function initSettingsPanel({
   panelEl,
   outputGain,
   visibilityThreshold,
-  limbMode,
   freeStyle,
-  advancedDifficulty,
-  playbackSpeed,
-  drawPoseDebugEnabled,
   showCameraFeed,
   showPFOverlay,
   kneeTriggerEnabled,
   onOutputGainChange,
   onVisibilityThresholdChange,
-  onLimbModeChange,
   onFreeStyleChange,
-  onAdvancedDifficultyChange,
-  onPlaybackSpeedChange,
-  onDrawPoseDebugChange,
   onShowCameraFeedChange,
   onShowPFOverlayChange,
   onKneeTriggerChange,
@@ -562,7 +529,6 @@ export function initSettingsPanel({
     controlsEl.appendChild(visibilityControl.row);
 
     // 膝蓋觸發：關閉後膝蓋動作完全不產生打擊（自由／歌曲模式皆然）。
-    // 歌曲模式的部位配對在關閉時視同「不配對」（見 main.js getLimbMode）。
     controlsEl.appendChild(
       createToggleControl({
         label: "膝蓋觸發",
@@ -610,57 +576,6 @@ export function initSettingsPanel({
       }
       controlsEl.appendChild(moduleGroup);
     }
-
-    // ── 歌曲模式 ──
-    controlsEl.appendChild(sectionTitle("歌曲模式"));
-
-    // 部位配對（三選一）：
-    //   off      = 任何部位都推進下一顆
-    //   standard = 大鼓限膝蓋、其餘限手部
-    //   allKnee  = 全部音符都限膝蓋
-    controlsEl.appendChild(
-      createSegmentedControl({
-        label: "部位配對",
-        value: limbMode,
-        options: [
-          { value: "off", label: "不配對", hint: "任何部位都算" },
-          { value: "standard", label: "標準", hint: "大鼓限膝蓋，其餘限手部" },
-          { value: "allKnee", label: "全膝蓋", hint: "全部音符限膝蓋" },
-        ],
-        onChange: onLimbModeChange,
-      }),
-    );
-
-    // 難度：關閉 = 預設（四分，只吃四分位置音符）；
-    // 開啟 = 進階（八分，吃全部音符）。於下次載入譜面（重新選歌）時生效。
-    controlsEl.appendChild(
-      createToggleControl({
-        id: "settingsDifficultyToggle",
-        label: "進階難度",
-        hint: "吃全部八分音符，下次選歌時生效",
-        value: advancedDifficulty,
-        onChange: onAdvancedDifficultyChange,
-      }),
-    );
-
-    // 播放速度：與影片控制列的 #playbackSpeed 雙向同步（見 main.js 接線）。
-    // 沒有影片 / 播放器不支援變速時由 mediaPanel.setActiveTransport 設為 disabled。
-    controlsEl.appendChild(
-      createSelectControl({
-        id: "settingsPlaybackSpeed",
-        label: "播放速度",
-        value: playbackSpeed ?? "1",
-        options: [
-          { value: "0.5", label: "0.5x" },
-          { value: "0.75", label: "0.75x" },
-          { value: "1", label: "1x" },
-          { value: "1.25", label: "1.25x" },
-          { value: "1.5", label: "1.5x" },
-          { value: "2", label: "2x" },
-        ],
-        onChange: onPlaybackSpeedChange,
-      }),
-    );
   }
 
   if (debugControlsEl) {
@@ -669,7 +584,7 @@ export function initSettingsPanel({
     // ── 除錯 ──
     debugControlsEl.appendChild(sectionTitle("除錯"));
 
-    // 開關：三格並排的小卡片
+    // 開關：兩格並排的小卡片
     const toggleGroup = inlineGroup("settings-toggle-tiles");
     debugControlsEl.appendChild(toggleGroup);
 
@@ -678,14 +593,6 @@ export function initSettingsPanel({
         label: "顯示鏡頭畫面",
         value: showCameraFeed,
         onChange: onShowCameraFeedChange,
-      }),
-    );
-
-    toggleGroup.appendChild(
-      createToggleControl({
-        label: "全身節點",
-        value: drawPoseDebugEnabled,
-        onChange: onDrawPoseDebugChange,
       }),
     );
 

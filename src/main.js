@@ -57,6 +57,12 @@ import { fieldMode, formatRemaining } from "./grooveMode/fieldMode.js";
 import { createGrooveHud } from "./grooveMode/grooveHud.js";
 import { createSkeletonCenter } from "./skeletonCenter.js";
 
+/**
+ * 測試模式（網址加 ?test=1，見 testMode.js）：不開鏡頭，用鍵盤／自動打代替打擊。
+ * 沒加時 testMode.js 不會載入，所有流程照舊。
+ */
+const TEST_MODE = new URLSearchParams(location.search).get("test") === "1";
+
 const video = document.getElementById("webcam");
 const canvas = document.getElementById("output");
 const canvasCtx = canvas.getContext("2d");
@@ -101,6 +107,7 @@ const CAMERA_NOTICE_TEXT = {
  * 每幀由 hudLoop 呼叫，狀態沒變就不碰 DOM。
  */
 function updateCameraIndicator() {
+  if (TEST_MODE) return; // 測試模式沒有鏡頭，提示在 bootstrap 收起來
   const live = state.stream?.getVideoTracks?.().some((t) => t.readyState === "live");
   const cam = live ? "on" : state.running ? "starting" : "off";
   if (button.dataset.cam === cam) return;
@@ -237,14 +244,13 @@ const state = {
   // 選人用 landmarker（多人、偶爾跑；見 poseEngine/playerSelector.js）
   poseSelectorLandmarker: null,
   outputGain: 7, // 預設輸出音量，範圍 0-10，對應 audio engine 中 0-1 的增益值
-  // 歌曲模式「部位配對」模式（僅影響歌曲模式）：
+  // 歌曲模式「部位配對」模式（僅影響歌曲模式；設定面板的選項已拿掉，固定用預設）：
   //   "off"      預設 —— 任何部位都推進下一顆（不要求手/腳對應）
   //   "standard" 大鼓限膝蓋、其餘限手部
   //   "allKnee"  全部音符都限膝蓋
   limbMode: "off",
   // 歌曲模式難度：「basic」預設（四分，只吃四分位置音符）／
-  // 「advanced」進階（八分，吃全部音符）。於載入譜面時套用，
-  // 播放中切換需重新選歌才生效。
+  // 「advanced」進階（八分，吃全部音符）。選歌時依歌單的 difficulty 設定。
   songDifficulty: "basic",
   // 自由模式打法：「groove」節奏循環（預設，任何部位都推進 groove／fill，
   // 見 grooveMode/）／「mapping」位置對應（打哪裡響哪個音）。
@@ -340,7 +346,8 @@ let lastPoseLandmarks = null; // 最近一幀追蹤到的玩家（onFrame 更新
 let lastPoseMs = -Infinity; // lastPoseLandmarks 的時間（畫面模塊判斷玩家是否還在）
 const hitReporter = createHitReporter({
   snapshot: (opts) => snapshotter.capture(opts),
-  isEnabled: () => fieldMode.isActive(),
+  // 測試模式的打擊不是玩家打的，一律不記
+  isEnabled: () => !TEST_MODE && fieldMode.isActive(),
 });
 window.addEventListener("pagehide", () => hitReporter.pageUnload());
 
@@ -624,24 +631,6 @@ const stopCam = () => {
 // 但 route 也會呼叫一次 syncBlock，用來消除本迴圈 16 ms 空窗造成的競態。
 
 /**
- * 設定歌曲難度並讓設定面板的「進階難度」按鈕跟著切換。
- *
- * 用於「某些歌寫死難度」（如中南美寫死進階/八分）：選到帶 difficulty 的歌時
- * 呼叫，state 與按鈕視覺一次到位，使用者不會看到按鈕顯示的和實際載入的不一致。
- * 難度在載入譜面時套用（buildPartChart / loadChart 讀 state.songDifficulty）。
- */
-function setSongDifficulty(value) {
-  const v = value === "advanced" ? "advanced" : "basic";
-  state.songDifficulty = v;
-  const btn = document.getElementById("settingsDifficultyToggle");
-  if (btn) {
-    const on = v === "advanced";
-    btn.dataset.enabled = String(on);
-    btn.setAttribute("aria-checked", String(on));
-  }
-}
-
-/**
  * 匯出診斷 log 成 JSON 檔（本地端限定，按鈕由設定面板渲染）。
  * 直接觸發下載，不經外部服務。
  * @param {Object} [log]  預設匯出全部 run；手動記錄結束時只傳那一個 run（同樣包成 { runs }）
@@ -703,6 +692,7 @@ function perfLogSettings() {
     limbModeEffective: getEffectiveLimbMode(), // 實際生效（膝蓋關閉時一律 off）
     freeStyle: state.freeStyle,
     difficulty: state.songDifficulty,
+    ...(TEST_MODE ? { testMode: true } : {}),
   };
 }
 
@@ -815,7 +805,7 @@ function hudLoop() {
   }
   grooveHud.frame(
     performance.now(),
-    !!state.stream && (isGrooveSong || (!session && state.freeStyle === "groove")),
+    (TEST_MODE || !!state.stream) && (isGrooveSong || (!session && state.freeStyle === "groove")),
     grooveSongSec,
   );
   if (!playing || isGrooveSong) return;
@@ -875,18 +865,21 @@ async function bootstrap() {
   //   hidden 的歌（還在調整）不放進歌單
   songUI.renderLibrary(SONG_LIBRARY.filter((s) => !s.hidden), (song) => {
     exitAllSessions("switch");
-    // 某些歌寫死難度（中南美 = 進階/八分）：切歌時同步 state 與按鈕視覺。
-    if (song.difficulty) setSongDifficulty(song.difficulty);
+    // 難度由歌單決定（中南美 = 進階/八分），沒寫的歌用預設；載入譜面時套用
+    state.songDifficulty = song.difficulty ?? "basic";
     if (song.mode === "part") partSession.enter(song);
     else if (song.mode === "grooveSong") grooveSongSession.enter(song);
     else songSession.enter(song);
   });
   songUI.bindExit(() => exitAllSessions("manual"));
 
-  [state.poseLandmarker, state.poseSelectorLandmarker] = await Promise.all([
-    createPoseLandmarker(state.runningMode),
-    createSelectorLandmarker(),
-  ]);
+  // 測試模式不看鏡頭，不用載入模型
+  if (!TEST_MODE) {
+    [state.poseLandmarker, state.poseSelectorLandmarker] = await Promise.all([
+      createPoseLandmarker(state.runningMode),
+      createSelectorLandmarker(),
+    ]);
+  }
 
   bindSoundUI({
     rackEl,
@@ -902,11 +895,7 @@ async function bootstrap() {
     panelEl: settingsPanel,
     outputGain: state.outputGain,
     visibilityThreshold: state.visibilityThreshold,
-    limbMode: state.limbMode,
     freeStyle: state.freeStyle,
-    advancedDifficulty: state.songDifficulty === "advanced",
-    playbackSpeed: document.getElementById("playbackSpeed")?.value ?? "1",
-    drawPoseDebugEnabled: state.drawPoseDebugEnabled,
     showCameraFeed: state.showCameraFeed,
     showPFOverlay: state.showPFOverlay,
     kneeTriggerEnabled: state.kneeTriggerEnabled,
@@ -914,27 +903,10 @@ async function bootstrap() {
       state.outputGain = value;
       setOutputVolume(value);
     },
-    onLimbModeChange: (value) => {
-      state.limbMode = value;
-      logSettingChange("limbMode", value);
-    },
     onFreeStyleChange: (value) => {
       state.freeStyle = value;
       syncFreeStyleVisibility();
       logSettingChange("freeStyle", value);
-    },
-    // 難度切換於「下次載入譜面」時生效（重新選歌）。
-    onAdvancedDifficultyChange: (value) => {
-      state.songDifficulty = value ? "advanced" : "basic";
-    },
-    // 播放速度：轉發到影片控制列的 #playbackSpeed，重用其既有 change 處理
-    //（handlePlaybackSpeed → activeTransport.setPlaybackRate），兩邊自動同步。
-    onPlaybackSpeedChange: (value) => {
-      const videoSpeed = document.getElementById("playbackSpeed");
-      if (videoSpeed) {
-        videoSpeed.value = value;
-        videoSpeed.dispatchEvent(new Event("change"));
-      }
     },
     onVisibilityThresholdChange: (value) => {
       state.visibilityThreshold = value;
@@ -942,9 +914,6 @@ async function bootstrap() {
     // 讓設定面板即時反映 adaptiveMonitor 在背景漂移後的可見度閾值。
     // 上界由 adaptiveMonitor 的 VIS_MAX（0.75）保證，此處直接讀真實值。
     getLiveVisibilityThreshold: () => state.visibilityThreshold,
-    onDrawPoseDebugChange: (value) => {
-      state.drawPoseDebugEnabled = value;
-    },
     onShowCameraFeedChange: (value) => {
       state.showCameraFeed = value;
       applyCameraFeedVisibility();
@@ -996,13 +965,6 @@ async function bootstrap() {
   syncFieldBadge(fieldMode.isActive(), fieldMode.remainingMs());
   fieldMode.onChange(syncFieldBadge);
 
-  // 影片控制列速度變更時，反向同步到設定面板的速度選單，維持兩邊一致。
-  document.getElementById("playbackSpeed")?.addEventListener("change", () => {
-    const s = document.getElementById("settingsPlaybackSpeed");
-    const v = document.getElementById("playbackSpeed");
-    if (s && v && s.value !== v.value) s.value = v.value;
-  });
-
   bindCameraToggle({
     button,
     state,
@@ -1012,6 +974,12 @@ async function bootstrap() {
   });
 
   button.textContent = "關閉鏡頭";
+
+  if (TEST_MODE) {
+    await enterTestMode();
+    requestAnimationFrame(hudLoop);
+    return; // 下面的鏡頭、校準、選擇玩家都需要真的鏡頭
+  }
 
   // ── 啟動鏡頭（startCam 內部會啟動監控引擎）──
   // ⚠ 失敗（權限被拒、沒有鏡頭）不能中斷 bootstrap：下面的 hudLoop 要照常啟動，
@@ -1075,6 +1043,24 @@ async function bootstrap() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && playerTracker.isPicking()) playerTracker.cancelPicking();
+  });
+}
+
+/** 測試模式：收起鏡頭相關的按鈕與提示，由 testMode.js 產生打擊 */
+async function enterTestMode() {
+  state.running = false;
+  cameraOffNoticeEl.classList.add("is-hidden");
+  button.textContent = "測試模式";
+  for (const b of [button, calibrateBtn, pickPlayerBtn]) if (b) b.disabled = true;
+  const { startTestMode } = await import("./testMode.js");
+  startTestMode({
+    state,
+    audio: audioEngine,
+    route: hitRouter.route,
+    zoneSound,
+    getSession: getActiveSession,
+    getTransport: getActiveTransport,
+    getLimbMode: getEffectiveLimbMode,
   });
 }
 
