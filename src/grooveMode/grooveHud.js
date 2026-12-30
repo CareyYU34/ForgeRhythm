@@ -36,6 +36,7 @@ import { MIDI_TO_SOUND_ID } from "../audioEngine.js";
 import { GROOVE_RESET_MS } from "./freePlayRouter.js";
 import { PALETTE } from "../poseEngine/palette.js";
 import { perfLog } from "../poseEngine/perfLog.js";
+import { t as tr } from "../i18n.js"; // 這個檔案裡 t 常當時間用，改名避免遮蔽
 
 /** 畫面上對過門的稱呼 */
 const TERM = "挑戰";
@@ -376,7 +377,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     const T = trackBox();
     pops.length = 0;
     pops.push({
-      text: streak >= 3 ? `連續 ${streak} 下！` : PRAISE[Math.floor(Math.random() * PRAISE.length)],
+      text: streak >= 3 ? tr("連續 {n} 下！", { n: streak }) : tr(PRAISE[Math.floor(Math.random() * PRAISE.length)]),
       x: T.x + T.w - 110 * u,
       y: T.y0 - 26 * u,
       t: performance.now(),
@@ -393,10 +394,10 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     if (!modules.track) return;
     addEnergy(performance.now(), ENERGY.clear);
     const T = trackBox();
-    const sub = [fillTally.ok ? `跟上 ${fillTally.ok} 下` : "", modules.energy ? `能量 +${ENERGY.clear}` : ""].filter(Boolean).join("・");
+    const sub = [fillTally.ok ? tr("跟上 {n} 下", { n: fillTally.ok }) : "", modules.energy ? tr("能量 +{n}", { n: ENERGY.clear }) : ""].filter(Boolean).join("・");
     pops.length = 0;
     pops.push({
-      text: `${TERM}完成！`,
+      text: tr(`${TERM}完成！`),
       sub,
       x: T.lineX,
       y: T.y0 + T.h * 0.5,
@@ -568,12 +569,12 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     if (!modules.track) return;
     addEnergy(performance.now(), ENERGY.clear);
     const T = trackBox();
-    const sub = [c.tally.ok ? `跟上 ${c.tally.ok} 下` : c.tally.hit ? `打了 ${c.tally.hit} 下` : "", modules.energy ? `能量 +${ENERGY.clear}` : ""]
+    const sub = [c.tally.ok ? tr("跟上 {n} 下", { n: c.tally.ok }) : c.tally.hit ? tr("打了 {n} 下", { n: c.tally.hit }) : "", modules.energy ? tr("能量 +{n}", { n: ENERGY.clear }) : ""]
       .filter(Boolean)
       .join("・");
     pops.length = 0;
     pops.push({
-      text: `${TERM}完成！`,
+      text: tr(`${TERM}完成！`),
       sub,
       x: T.lineX,
       y: T.y0 + T.h * 0.5,
@@ -858,7 +859,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     }
     ctx.font = `800 ${small}px ${FONT}`;
     ctx.fillStyle = GOLD_HEX;
-    ctx.fillText(TERM, Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
+    ctx.fillText(tr(TERM), Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
     // 已打的：跟上的留綠點，沒跟上的留淡白點
     const fromPos = seq[w.from].pos, landPos = seq[w.landing].pos;
     for (const m of marks) {
@@ -970,7 +971,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       ctx.shadowColor = "#ff8a1f";
       ctx.shadowBlur = 24;
       ctx.fillStyle = GOLD_HEX;
-      ctx.fillText(`${TERM}來了！`, bx, T.y);
+      ctx.fillText(tr(`${TERM}來了！`), bx, T.y);
     }
     ctx.restore();
   }
@@ -991,13 +992,13 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.shadowColor = "rgba(0,0,0,.85)";
     ctx.shadowBlur = 12;
     ctx.font = `800 ${word}px ${FONT}`;
-    const ww = ctx.measureText(TERM).width;
+    const ww = ctx.measureText(tr(TERM)).width;
     ctx.font = `900 ${num}px ${FONT}`;
     const nw = ctx.measureText(n).width;
     const x = T.x + 110 * u - (ww + 10 * u + nw) / 2, y = T.y0 - 8 * u;
     ctx.font = `800 ${word}px ${FONT}`;
     ctx.fillStyle = GOLD_HEX;
-    ctx.fillText(TERM, x, y);
+    ctx.fillText(tr(TERM), x, y);
     ctx.font = `900 ${num}px ${FONT}`;
     ctx.fillStyle = "#fff";
     ctx.fillText(n, x + ww + 10 * u, y);
@@ -1049,7 +1050,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     }
     ctx.font = `800 ${small}px ${FONT}`;
     ctx.fillStyle = GOLD_HEX;
-    ctx.fillText(TERM, Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
+    ctx.fillText(tr(TERM), Math.max(x0 + 8 * u, T.x + 8 * u), T.y0 + small + 6 * u);
     // 響過的 fill 音：準 = 綠點、不準 = 白點、系統補 = 空心淡圈
     for (const it of c.items) {
       if (!it.fill || !it.status) continue;
@@ -1150,7 +1151,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
       ctx.shadowColor = "#ff8a1f";
       ctx.shadowBlur = 24;
       ctx.fillStyle = GOLD_HEX;
-      ctx.fillText(`${TERM}來了！`, bx, T.y);
+      ctx.fillText(tr(`${TERM}來了！`), bx, T.y);
     }
     ctx.restore();
   }
@@ -1213,7 +1214,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.shadowColor = "#ff8a1f";
     ctx.shadowBlur = 40;
     ctx.fillStyle = GOLD_HEX;
-    ctx.fillText("能量爆發！", W / 2, H * 0.4);
+    ctx.fillText(tr("能量爆發！"), W / 2, H * 0.4);
     ctx.restore();
   }
 
@@ -1255,7 +1256,7 @@ export function createGrooveHud({ canvas, shakeEl, getBody }) {
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = isBurst ? GOLD_HEX : "rgba(255,255,255,.8)";
-    ctx.fillText(isBurst ? "爆發" : "能量", x + bw / 2, y0 - 12 * u);
+    ctx.fillText(tr(isBurst ? "爆發" : "能量"), x + bw / 2, y0 - 12 * u);
     ctx.fillStyle = "rgba(255,255,255,.65)";
     ctx.font = `700 ${Math.round(13 * u)}px ui-monospace,Consolas,monospace`;
     ctx.fillText(isBurst ? `${Math.ceil((BURST_MS - (now - burstT)) / 1000)}s` : `${Math.floor(energy)}%`, x + bw / 2, y1 + 20 * u);

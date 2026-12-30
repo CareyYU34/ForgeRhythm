@@ -23,17 +23,17 @@
       <div class="settings-wrap">
         <button id="settingsToggle" class="topbar-btn settings-btn">
           <i class="fas fa-gear"></i>
-          設定
+          <span data-i18n="設定">設定</span>
         </button>
 
         <div class="settings-panel is-hidden" id="settingsPanel">
           <div class="settings-panel-header">
-            工具設定<span class="settings-panel-hint">點面板外關閉</span>
+            <span data-i18n="工具設定">工具設定</span><span class="settings-panel-hint" data-i18n="點面板外關閉">點面板外關閉</span>
           </div>
           <!-- 各區的小標題由 ui.js 於 #runtimeControls 內插入 -->
           <div class="runtime-controls" id="runtimeControls"></div>
           <!-- 音色只在自由模式「位置對應」打法時用得到，其餘時候隱藏（main.js syncSoundRackVisibility） -->
-          <div class="settings-section-title is-hidden" id="soundRackTitle">音色（自由模式）</div>
+          <div class="settings-section-title is-hidden" id="soundRackTitle" data-i18n="音色（自由模式）">音色（自由模式）</div>
           <div class="sound-rack is-hidden" id="soundRack"></div>
           <!-- 除錯區小標題由 ui.js 於 #debugControls 內插入 -->
           <div class="debug-controls" id="debugControls"></div>
@@ -41,6 +41,9 @@
           <div class="field-mode-controls" id="fieldModeControls"></div>
         </div>
       </div>
+
+      <!-- 介面語言切換（src/i18n.js）。排在會變長的按鈕之前，切換時自己不跳動 -->
+      <button id="langBtn" class="topbar-btn lang-btn" type="button" aria-label="Switch to English">EN</button>
 
       <!-- 場域模式記錄中的標示（main.js syncFieldBadge）：讓現場看得出這台正在收資料 -->
       <span class="field-mode-badge" id="fieldModeBadge" hidden></span>
@@ -51,23 +54,23 @@
       <div class="song-lib-wrap">
         <button id="songLibBtn" class="topbar-btn song-lib-btn">
           <i class="fas fa-music"></i>
-          歌曲
+          <span data-i18n="歌曲">歌曲</span>
         </button>
         <div class="song-lib-panel is-hidden" id="songLibPanel"></div>
       </div>
 
       <button id="calibrateBtn" class="topbar-btn calibrate-btn">
         <i class="fas fa-crosshairs"></i>
-        校正
+        <span data-i18n="校準">校準</span>
       </button>
 
       <!-- 選擇玩家：多人入鏡時手動指定要追蹤誰（見 poseEngine/playerSelector.js） -->
       <button id="pickPlayerBtn" class="topbar-btn pick-player-btn">
         <i class="fas fa-user-check"></i>
-        選擇玩家
+        <span data-i18n="選擇玩家">選擇玩家</span>
       </button>
 
-      <button id="toggle" class="topbar-btn" data-cam="starting">關閉鏡頭</button>
+      <button id="toggle" class="topbar-btn" data-cam="starting" data-i18n="關閉鏡頭">關閉鏡頭</button>
 
       <div class="media-tools">
         <div class="midi-library-panel">
@@ -75,17 +78,17 @@
             <input
               id="midiSongQuery"
               class="midi-control midi-song-query"
-              placeholder="歌曲名稱"
+              placeholder="歌曲名稱" data-i18n-placeholder="歌曲名稱"
             />
             <select id="midiCategory" class="midi-control midi-category">
-              <option value="">全部類別</option>
+              <option value="" data-i18n="全部類別">全部類別</option>
             </select>
             <select id="midiSongSelect" class="midi-control midi-song-select">
-              <option value="">請先輸入歌曲名稱或選擇類別</option>
+              <option value="" data-i18n="請先輸入歌曲名稱或選擇類別">請先輸入歌曲名稱或選擇類別</option>
             </select>
             <div class="yt-input-row">
-              <input id="ytUrl" class="yt-url" placeholder="YouTube 網址" />
-              <button id="ytLoadBtn" class="yt-load-btn">載入</button>
+              <input id="ytUrl" class="yt-url" placeholder="YouTube 網址" data-i18n-placeholder="YouTube 網址" />
+              <button id="ytLoadBtn" class="yt-load-btn" data-i18n="載入">載入</button>
             </div>
           </div>
         </div>
@@ -105,18 +108,18 @@
         <!-- 鏡頭狀態提醒：鏡頭沒開（或啟動中）時蓋在畫面中央（main.js updateCameraIndicator） -->
         <div class="camera-off-notice" id="cameraOffNotice" data-state="starting" aria-live="polite">
           <i class="fas fa-video-slash"></i>
-          <p class="camera-off-title" id="cameraOffTitle">鏡頭啟動中…</p>
-          <p class="camera-off-hint" id="cameraOffHint">載入中，請稍候</p>
+          <p class="camera-off-title" id="cameraOffTitle" data-i18n="鏡頭啟動中…">鏡頭啟動中…</p>
+          <p class="camera-off-hint" id="cameraOffHint" data-i18n="載入中，請稍候">載入中，請稍候</p>
         </div>
 
         <!-- 節奏循環的速度狀態（平常／加快／放慢），只在自由模式「節奏循環」顯示（main.js updateTempoBadge） -->
-        <p class="groove-tempo-badge is-hidden" id="grooveTempoBadge" data-state="idle">節奏：等待打擊</p>
+        <p class="groove-tempo-badge is-hidden" id="grooveTempoBadge" data-state="idle" data-i18n="節奏：等待打擊">節奏：等待打擊</p>
 
         <!-- ══ 歌曲模式 HUD ══
              位置：camera-frame 底部中央。使用者站著打鼓、離螢幕有距離，
              放側邊面板等於不存在。z-index 低於 calibOverlay。 -->
         <div class="song-hud is-hidden" id="songHud">
-          <p class="song-wait-text is-hidden" id="songWaitText">請站進鏡頭</p>
+          <p class="song-wait-text is-hidden" id="songWaitText" data-i18n="請站進鏡頭">請站進鏡頭</p>
 
           <!-- 節拍格線：依時間定位，每小節整批換頁（L1） -->
           <div class="song-ribbon-row is-hidden" id="songRibbonRow">
@@ -127,7 +130,7 @@
               <div class="song-block-track">
                 <div class="song-block-grid" id="songBlockGrid"></div>
                 <div class="song-block-notes" id="songBlockNotes"></div>
-                <p class="song-block-rest is-hidden" id="songBlockRest">休息</p>
+                <p class="song-block-rest is-hidden" id="songBlockRest" data-i18n="休息">休息</p>
                 <i class="song-block-head" id="songBlockHead"></i>
               </div>
             </div>
@@ -169,7 +172,7 @@
           <button
             id="calibCancelBtn"
             class="calib-cancel-btn"
-            aria-label="取消校準"
+            aria-label="取消校準" data-i18n-aria-label="取消校準"
           >
             <i class="fas fa-xmark"></i>
           </button>
@@ -180,7 +183,7 @@
               id="calibVisualImg"
               class="calib-visual-img"
               src=""
-              alt="示範動作"
+              alt="示範動作" data-i18n-alt="示範動作"
             />
           </div>
 
@@ -206,16 +209,16 @@
           <!-- DONE 畫面 -->
           <div class="calib-screen is-hidden" id="calibScreenDone">
             <i class="fas fa-circle-check calib-done-icon"></i>
-            <p class="calib-done-text">校準完成</p>
-            <p class="calib-done-sub">系統已記住你的打擊習慣</p>
+            <p class="calib-done-text" data-i18n="校準完成">校準完成</p>
+            <p class="calib-done-sub" data-i18n="系統已記住你的打擊習慣">系統已記住你的打擊習慣</p>
           </div>
         </div>
 
         <!-- ══ 分部選擇 Overlay（分部模式）══
              選歌後、開始前，讓使用者選一個鼓件自己打；其餘分部當背景。 -->
         <div id="partOverlay" class="part-overlay is-hidden" aria-live="polite">
-          <p class="part-overlay-title">選一個分部來打</p>
-          <p class="part-overlay-sub">你選的分部會由你打擊發聲，其餘分部當背景伴奏</p>
+          <p class="part-overlay-title" data-i18n="選一個分部來打">選一個分部來打</p>
+          <p class="part-overlay-sub" data-i18n="你選的分部會由你打擊發聲，其餘分部當背景伴奏">你選的分部會由你打擊發聲，其餘分部當背景伴奏</p>
           <div class="part-grid" id="partGrid"></div>
         </div>
       </div>
@@ -233,15 +236,15 @@
               class="player-frame-reset is-hidden"
               id="playerFrameReset"
               type="button"
-              title="還原位置與大小（也可以雙擊標題列）"
-              aria-label="還原影片框位置與大小"
+              title="還原位置與大小（也可以雙擊標題列）" data-i18n-title="還原位置與大小（也可以雙擊標題列）"
+              aria-label="還原影片框位置與大小" data-i18n-aria-label="還原影片框位置與大小"
             >
               <i class="fas fa-rotate-left"></i>
             </button>
             <button
               class="song-exit-btn is-hidden"
               id="songExitBtn"
-              aria-label="退出歌曲模式"
+              aria-label="退出歌曲模式" data-i18n-aria-label="退出歌曲模式"
             >
               <i class="fas fa-xmark"></i>
             </button>
@@ -263,8 +266,8 @@
             </div>
 
             <!-- 接滾輪與拖曳的透明層：YouTube 的 iframe 會吃掉滑鼠事件，所以蓋一層在上面 -->
-            <div class="video-zoom-catcher" id="videoZoomCatcher" title="滾輪縮放畫面・放大後拖曳移動・雙擊復原"></div>
-            <button class="video-zoom-badge is-hidden" id="videoZoomBadge" type="button" title="復原畫面大小">
+            <div class="video-zoom-catcher" id="videoZoomCatcher" title="滾輪縮放畫面・放大後拖曳移動・雙擊復原" data-i18n-title="滾輪縮放畫面・放大後拖曳移動・雙擊復原"></div>
+            <button class="video-zoom-badge is-hidden" id="videoZoomBadge" type="button" title="復原畫面大小" data-i18n-title="復原畫面大小">
               <span id="videoZoomText">1.0×</span> <i class="fas fa-rotate-left"></i>
             </button>
 
@@ -326,9 +329,11 @@
           </div>
         </div>
         <!-- 右下角拉把手：調整整張影片卡大小（比例固定），playerFrame.js -->
-        <div class="player-resize" id="playerResize" title="拖曳調整大小（雙擊這裡或標題列復原預設位置與大小）"></div>
+        <div class="player-resize" id="playerResize" title="拖曳調整大小（雙擊這裡或標題列復原預設位置與大小）" data-i18n-title="拖曳調整大小（雙擊這裡或標題列復原預設位置與大小）"></div>
       </div>
     </div>
+    <!-- 先單獨載入：不等 main.js 的大批相依就套用語言（同一個模組實例） -->
+    <script type="module" src="./src/i18n.js"></script>
     <script type="module" src="./src/main.js"></script>
     <script src="https://imuse.ncnu.edu.tw/imuse-api/tracker.js" data-system="ForgeRhythm"></script>
   </body>

@@ -14,6 +14,7 @@ import { calcKneeRisingAdj, getZoneParams, TUNING } from "./calibrationProfile.j
 import { createHitEffectManager } from "./hitEffects.js";
 import { createAccentPose } from "./accentPose.js";
 import { perfLog } from "./perfLog.js";
+import { t } from "../i18n.js";
 
 import { PALETTE, lighten } from "./palette.js";
 
@@ -578,7 +579,7 @@ function drawPickCandidates(canvasCtx, cands, rect) {
 
   // 提示文字（畫面上方中央）：只在偵測不到人時顯示
   if (cands.length === 0) {
-    const hint = "偵測不到人…（Esc 取消）";
+    const hint = t("偵測不到人…（Esc 取消）");
     canvasCtx.font = `bold ${Math.round(20 * S)}px system-ui, sans-serif`;
     canvasCtx.textAlign = "center";
     canvasCtx.textBaseline = "top";

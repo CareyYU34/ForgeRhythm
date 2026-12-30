@@ -15,11 +15,12 @@
  *
  * 同時，歌曲模式需要的 getCurrentTime() 從此有統一來源。
  *
- * initMidiLibraryPicker 完全未改動。
+ * initMidiLibraryPicker 當時完全未改動（之後只把介面文字改走 i18n）。
  */
 
 import { createYtAdapter } from "./transport/ytAdapter.js";
 import { resetVideoZoom } from "./playerFrame.js";
+import { setText as setI18nText, t } from "./i18n.js";
 
 const MIDI_LIBRARY_API = "https://imuse.ncnu.edu.tw/Midi-library/api";
 const SEARCH_DEBOUNCE_MS = 300;
@@ -96,7 +97,7 @@ function extractItemCategories(item) {
 
 function formatSongOption(item) {
   const composer = item.composer ? ` - ${item.composer}` : "";
-  return `${item.title || "\u672a\u547d\u540d\u6b4c\u66f2"}${composer}`;
+  return `${item.title || t("未命名歌曲")}${composer}`;
 }
 
 function renderCategoryOptions(selectEl, categories, selectedValue) {
@@ -104,7 +105,7 @@ function renderCategoryOptions(selectEl, categories, selectedValue) {
 
   const defaultOption = document.createElement("option");
   defaultOption.value = "";
-  defaultOption.textContent = "\u5168\u90e8\u985e\u5225";
+  setI18nText(defaultOption, "全部類別");
   selectEl.append(defaultOption);
 
   categories.forEach((category) => {
@@ -119,13 +120,13 @@ function renderCategoryOptions(selectEl, categories, selectedValue) {
 function renderSongOptions(
   selectEl,
   items,
-  placeholder = "\u8acb\u9078\u64c7\u6b4c\u66f2",
+  placeholder = "請選擇歌曲",
 ) {
   selectEl.replaceChildren();
 
   const defaultOption = document.createElement("option");
   defaultOption.value = "";
-  defaultOption.textContent = placeholder;
+  setI18nText(defaultOption, placeholder);
   selectEl.append(defaultOption);
 
   items.forEach((item) => {
@@ -185,7 +186,7 @@ export function initMidiLibraryPicker() {
     const category = categoryEl.value.trim();
 
     songSelectEl.disabled = true;
-    renderSongOptions(songSelectEl, [], "\u641c\u5c0b\u4e2d...");
+    renderSongOptions(songSelectEl, [], "搜尋中...");
 
     try {
       const payload = await fetchJson(buildSearchUrl({ query, category }));
@@ -200,8 +201,8 @@ export function initMidiLibraryPicker() {
         songSelectEl,
         state.items,
         state.items.length
-          ? "\u8acb\u9078\u64c7 API \u6b4c\u66f2"
-          : "\u627e\u4e0d\u5230\u7b26\u5408\u689d\u4ef6\u7684\u6b4c\u66f2",
+          ? "請選擇 API 歌曲"
+          : "找不到符合條件的歌曲",
       );
       songSelectEl.disabled = state.items.length === 0;
     } catch (error) {
@@ -210,7 +211,7 @@ export function initMidiLibraryPicker() {
       }
 
       state.items = [];
-      renderSongOptions(songSelectEl, [], "API \u8b80\u53d6\u5931\u6557");
+      renderSongOptions(songSelectEl, [], "API 讀取失敗");
       songSelectEl.disabled = true;
       console.error("Failed to fetch midi library songs:", error);
     }
@@ -543,7 +544,7 @@ function bindInputControls({ beforeLoad } = {}) {
 
   ytLoadBtn.addEventListener("click", () => {
     if (!isYouTubeApiReady) {
-      alert("YouTube 播放器仍在載入，請稍後再試。");
+      alert(t("YouTube 播放器仍在載入，請稍後再試。"));
       return;
     }
 
@@ -551,7 +552,7 @@ function bindInputControls({ beforeLoad } = {}) {
     const id = extractYouTubeId(url);
 
     if (!id) {
-      alert("請輸入有效的 YouTube 連結，例如 watch?v=... 或 youtu.be/...");
+      alert(t("請輸入有效的 YouTube 連結，例如 watch?v=... 或 youtu.be/..."));
       return;
     }
 

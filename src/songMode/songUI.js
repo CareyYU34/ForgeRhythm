@@ -34,6 +34,7 @@
 
 import { TUNING } from "./tuning.js";
 import { midiRequiresKnee } from "../audioEngine.js";
+import { onLangChange, setText, t } from "../i18n.js";
 
 /**
  * MIDI → 觸發部位的圖示 class（依當前 limbMode）。
@@ -124,6 +125,10 @@ export function createSongUI({ getLimbMode } = {}) {
     el.libPanel?.classList.add("is-hidden");
   });
 
+  /** 歌單副標是幾段拼起來的，換語言時整份重畫（清單沒有狀態） */
+  let redrawLibrary = null;
+  onLangChange(() => redrawLibrary?.());
+
   function closeLibrary() {
     el.libPanel?.classList.add("is-hidden");
   }
@@ -170,7 +175,7 @@ export function createSongUI({ getLimbMode } = {}) {
     el.countdownNum.dataset.go = isGo ? "1" : "0";
 
     if (text !== lastShown) {
-      el.countdownNum.textContent = text;
+      setText(el.countdownNum, text);
       lastShown = text;
       pop();
     }
@@ -181,11 +186,12 @@ export function createSongUI({ getLimbMode } = {}) {
 
     renderLibrary(songs, onPick) {
       if (!el.libPanel) return;
+      redrawLibrary = () => this.renderLibrary(songs, onPick);
       el.libPanel.replaceChildren();
 
       const head = document.createElement("p");
       head.className = "song-lib-head";
-      head.textContent = "本機歌曲";
+      setText(head, "本機歌曲");
       el.libPanel.appendChild(head);
 
       for (const song of songs) {
@@ -215,14 +221,14 @@ export function createSongUI({ getLimbMode } = {}) {
 
         const title = document.createElement("span");
         title.className = "song-lib-title";
-        title.textContent = song.title;
+        setText(title, song.title);
 
         const sub = document.createElement("span");
         sub.className = "song-lib-sub";
         sub.textContent = [
-          song.mode === "part" ? "分部模式" : song.mode === "grooveSong" ? "自由節奏" : "",
+          song.mode === "part" ? t("分部模式") : song.mode === "grooveSong" ? t("自由節奏") : "",
           song.bpm ? `${song.bpm} BPM` : "",
-          song.noteCount ? `${song.noteCount} 顆` : "",
+          song.noteCount ? t("{n} 顆", { n: song.noteCount }) : "",
           song.duration ?? "",
         ]
           .filter((s) => s && s !== "—") // 沒有長度（分部模式）就不顯示，不放占位的「—」
@@ -241,7 +247,7 @@ export function createSongUI({ getLimbMode } = {}) {
 
       const hint = document.createElement("p");
       hint.className = "song-lib-hint";
-      hint.textContent = "選歌後會等姿態就緒才開始播放，站進鏡頭即可。";
+      setText(hint, "選歌後會等姿態就緒才開始播放，站進鏡頭即可。");
       el.libPanel.appendChild(hint);
     },
 
@@ -264,7 +270,7 @@ export function createSongUI({ getLimbMode } = {}) {
       el.exitBtn?.classList.remove("is-hidden");
       el.hud?.classList.remove("is-hidden");
       if (el.title) {
-        el.title.textContent = title ?? "";
+        setText(el.title, title ?? "");
         el.title.classList.remove("is-hidden");
       }
       // YT 的中央播放遮罩在歌曲模式無意義
@@ -316,7 +322,7 @@ export function createSongUI({ getLimbMode } = {}) {
     showOutro() {
       if (!el.outro || outroDone) return;
       outroDone = true;
-      el.outro.textContent = OUTRO_TEXT;
+      setText(el.outro, OUTRO_TEXT);
       el.outro.dataset.show = "1";
       outroTimer = setTimeout(hideOutro, TUNING.OUTRO_HOLD_MS);
     },
@@ -576,7 +582,7 @@ export function createSongUI({ getLimbMode } = {}) {
       el.exitBtn?.classList.remove("is-hidden");
       el.hud?.classList.remove("is-hidden");
       if (el.title) {
-        el.title.textContent = partBaseTitle;
+        setText(el.title, partBaseTitle);
         el.title.classList.remove("is-hidden");
       }
       if (el.overlayPlay) el.overlayPlay.style.display = "none";
@@ -620,7 +626,7 @@ export function createSongUI({ getLimbMode } = {}) {
 
         const sub = document.createElement("span");
         sub.className = "part-pick-sub";
-        sub.textContent = p.playable ? `${p.count} 顆` : "無對應音色";
+        setText(sub, p.playable ? "{n} 顆" : "無對應音色", { n: p.count });
 
         btn.append(name, sub);
         if (p.playable) {
@@ -639,12 +645,11 @@ export function createSongUI({ getLimbMode } = {}) {
     /** 顯示「歌名 · 你打：X」 */
     setPartLabel(name) {
       if (el.title) {
-        el.title.textContent = name
-          ? `${partBaseTitle}　你打：${name}`
-          : partBaseTitle;
+        if (name) setText(el.title, "{title}　你打：{name}", { title: partBaseTitle, name });
+        else setText(el.title, partBaseTitle);
       }
       if (el.partLabel) {
-        el.partLabel.textContent = name ? `你打：${name}` : "";
+        setText(el.partLabel, name ? "你打：{name}" : "", { name });
         el.partLabel.classList.toggle("is-hidden", !name);
       }
     },

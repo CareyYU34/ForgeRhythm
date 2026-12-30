@@ -56,6 +56,7 @@ import { createSnapshotter } from "./grooveMode/snapshot.js";
 import { fieldMode, formatRemaining } from "./grooveMode/fieldMode.js";
 import { createGrooveHud } from "./grooveMode/grooveHud.js";
 import { createSkeletonCenter } from "./skeletonCenter.js";
+import { t, setText } from "./i18n.js";
 
 /**
  * 測試模式（網址加 ?test=1，見 testMode.js）：不開鏡頭，用鍵盤／自動打代替打擊。
@@ -90,7 +91,7 @@ function updateTempoBadge() {
   tempoBadgeEl.classList.toggle("is-hidden", tempoState === null);
   if (tempoState === null || tempoBadgeEl.dataset.state === tempoState) return;
   tempoBadgeEl.dataset.state = tempoState;
-  tempoBadgeEl.textContent = `節奏：${TEMPO_BADGE_TEXT[tempoState]}`;
+  setText(tempoBadgeEl, `節奏：${TEMPO_BADGE_TEXT[tempoState]}`);
 }
 
 const cameraOffNoticeEl = document.getElementById("cameraOffNotice");
@@ -115,13 +116,20 @@ function updateCameraIndicator() {
   cameraOffNoticeEl.classList.toggle("is-hidden", cam === "on");
   if (cam === "on") return;
   cameraOffNoticeEl.dataset.state = cam;
-  [cameraOffTitleEl.textContent, cameraOffHintEl.textContent] = CAMERA_NOTICE_TEXT[cam];
+  const [title, hint] = CAMERA_NOTICE_TEXT[cam];
+  setText(cameraOffTitleEl, title);
+  setText(cameraOffHintEl, hint);
 }
 
 const settingsToggle = document.getElementById("settingsToggle");
 const settingsPanel = document.getElementById("settingsPanel");
 const calibrateBtn = document.getElementById("calibrateBtn");
 const pickPlayerBtn = document.getElementById("pickPlayerBtn");
+
+/** 換「圖示＋文字」按鈕的文字（圖示不動） */
+function setBtnLabel(btn, text) {
+  setText(btn?.querySelector("[data-i18n]"), text);
+}
 
 // 辨認模式（選擇玩家）期間一律顯示鏡頭畫面：黑底只畫節點時認不出誰是誰
 let playerPicking = false;
@@ -196,7 +204,7 @@ function onCalibStatus({
   if (phase === PHASES.IDLE) {
     calibOverlay.classList.add("is-hidden");
     calibrateBtn.classList.remove("is-active");
-    calibrateBtn.innerHTML = '<i class="fas fa-crosshairs"></i> 校準';
+    setBtnLabel(calibrateBtn, "校準");
     return;
   }
 
@@ -206,7 +214,7 @@ function onCalibStatus({
     setCalibVisual("front_snapshot");
     showCalibScreen("calibScreenReady");
     calibCountdownNum.textContent = countdown ?? "";
-    calibReadyText.textContent = "請將雙手自然放在大腿正面上";
+    setText(calibReadyText, "請將雙手自然放在大腿正面上");
     return;
   }
 
@@ -214,14 +222,14 @@ function onCalibStatus({
     setCalibVisual("outer_snapshot");
     showCalibScreen("calibScreenReady");
     calibCountdownNum.textContent = countdown ?? "";
-    calibReadyText.textContent = "請將雙手自然放在大腿側面上";
+    setText(calibReadyText, "請將雙手自然放在大腿側面上");
     return;
   }
 
   if (phase === PHASES.STRIKING) {
     if (strikeCount === 0) setCalibVisual(zone); // zone 切換時重播 GIF
     showCalibScreen("calibScreenZone");
-    calibZoneLabel.textContent = `打擊 ${ZONE_LABEL_MAP[zone] ?? zone}`;
+    setText(calibZoneLabel, `打擊 ${ZONE_LABEL_MAP[zone] ?? zone}`);
     updateCalibProgress(strikeCount, strikesPerZone);
     return;
   }
@@ -231,7 +239,7 @@ function onCalibStatus({
     setTimeout(() => {
       calibOverlay.classList.add("is-hidden");
       calibrateBtn.classList.remove("is-active");
-      calibrateBtn.innerHTML = '<i class="fas fa-crosshairs"></i> 校準';
+      setBtnLabel(calibrateBtn, "校準");
     }, 1500);
     return;
   }
@@ -486,7 +494,6 @@ audioEngine.setHitSoundListener((soundId) => {
 
 // ── 玩家鎖定（多人入鏡時決定追誰；見 poseEngine/playerSelector.js）──
 // 在這裡建立而不是 poseLoop 內部：「選擇玩家」按鈕與點選畫面要操作同一個實例。
-const PICK_BTN_IDLE_HTML = '<i class="fas fa-user-check"></i> 選擇玩家';
 const playerTracker = createPlayerTracker({
   getSelectorLandmarker: () => state.poseSelectorLandmarker,
   onSelectStage: (reason) => {
@@ -498,11 +505,7 @@ const playerTracker = createPlayerTracker({
     applyCameraFeedVisibility();
     frameEl?.classList.toggle("is-picking-player", picking);
     pickPlayerBtn?.classList.toggle("is-active", picking);
-    if (pickPlayerBtn) {
-      pickPlayerBtn.innerHTML = picking
-        ? '<i class="fas fa-user-check"></i> 點選玩家（取消）'
-        : PICK_BTN_IDLE_HTML;
-    }
+    setBtnLabel(pickPlayerBtn, picking ? "點選玩家（取消）" : "選擇玩家");
   },
 });
 
@@ -578,7 +581,7 @@ const predictWebcam = createPredictWebcam({
 
         // 還原校準按鈕
         calibrateBtn.classList.remove("is-active");
-        calibrateBtn.innerHTML = '<i class="fas fa-crosshairs"></i> 校準';
+        setBtnLabel(calibrateBtn, "校準");
       }
     }
   },
@@ -657,7 +660,7 @@ function exportPoseLog(log = perfLog.getLog()) {
  */
 async function exportHitRecords() {
   const text = await readJsonl();
-  if (!text) return alert("還沒有打擊紀錄");
+  if (!text) return alert(t("還沒有打擊紀錄"));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const url = URL.createObjectURL(new Blob([text], { type: "application/x-ndjson" }));
   const a = document.createElement("a");
@@ -672,8 +675,8 @@ async function exportHitRecords() {
 /** 清除存在瀏覽器的打擊紀錄（先確認；建議先匯出） */
 async function clearHitRecords() {
   const n = await countLines();
-  if (!n) return alert("還沒有打擊紀錄");
-  if (!confirm(`清除這台電腦存的打擊紀錄（${n} 行，含截圖）？清除後無法復原，請先匯出。`)) return;
+  if (!n) return alert(t("還沒有打擊紀錄"));
+  if (!confirm(t("清除這台電腦存的打擊紀錄（{n} 行，含截圖）？清除後無法復原，請先匯出。", { n }))) return;
   await clearLines();
 }
 
@@ -955,7 +958,7 @@ async function bootstrap() {
   const syncFieldBadge = (active, ms) => {
     if (fieldBadge) {
       fieldBadge.hidden = !active;
-      fieldBadge.textContent = active ? `場域模式・記錄中 ${formatRemaining(ms)}` : ""; // 紅燈由 CSS ::before 畫
+      setText(fieldBadge, active ? "場域模式・記錄中 {time}" : "", { time: formatRemaining(ms) }); // 紅燈由 CSS ::before 畫
     }
     if (active !== fieldWasActive) {
       fieldWasActive = active;
@@ -973,7 +976,7 @@ async function bootstrap() {
     stopWebcam: stopCam,
   });
 
-  button.textContent = "關閉鏡頭";
+  setText(button, "關閉鏡頭");
 
   if (TEST_MODE) {
     await enterTestMode();
@@ -1005,7 +1008,7 @@ async function bootstrap() {
       state.calibrationProfile = null;
       calibration.start();
       calibrateBtn.classList.add("is-active");
-      calibrateBtn.innerHTML = '<i class="fas fa-crosshairs"></i> 校準中';
+      setBtnLabel(calibrateBtn, "校準中");
     } else {
       calibration.abort();
     }
@@ -1025,9 +1028,9 @@ async function bootstrap() {
       return;
     }
     if (getPlayingSession()) {
-      pickPlayerBtn.innerHTML = '<i class="fas fa-user-check"></i> 播放中無法選擇';
+      setBtnLabel(pickPlayerBtn, "播放中無法選擇");
       setTimeout(() => {
-        if (!playerTracker.isPicking()) pickPlayerBtn.innerHTML = PICK_BTN_IDLE_HTML;
+        if (!playerTracker.isPicking()) setBtnLabel(pickPlayerBtn, "選擇玩家");
       }, 1500);
       return;
     }
@@ -1050,7 +1053,7 @@ async function bootstrap() {
 async function enterTestMode() {
   state.running = false;
   cameraOffNoticeEl.classList.add("is-hidden");
-  button.textContent = "測試模式";
+  setText(button, "測試模式");
   for (const b of [button, calibrateBtn, pickPlayerBtn]) if (b) b.disabled = true;
   const { startTestMode } = await import("./testMode.js");
   startTestMode({

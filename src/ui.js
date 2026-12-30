@@ -1,3 +1,5 @@
+import { setAttr, setText } from "./i18n.js";
+
 export function bindCameraToggle({
   button,
   state,
@@ -8,7 +10,7 @@ export function bindCameraToggle({
   button.onclick = async () => {
     if (!getPoseLandmarker()) return;
     state.running = !state.running;
-    button.textContent = state.running ? "關閉鏡頭" : "開啟鏡頭";
+    setText(button, state.running ? "關閉鏡頭" : "開啟鏡頭");
     if (state.running) {
       await startWebcam();
     } else {
@@ -22,7 +24,7 @@ function populateSelect(selectEl, selectedId, soundLibrary) {
   for (const s of soundLibrary) {
     const opt = document.createElement("option");
     opt.value = s.id;
-    opt.textContent = s.label;
+    setText(opt, s.label);
     if (s.id === selectedId) opt.selected = true;
     selectEl.appendChild(opt);
   }
@@ -45,7 +47,7 @@ function createNumericControl({
 
   const title = document.createElement("label");
   title.className = "settings-control-label";
-  title.textContent = label;
+  setText(title, label);
 
   const inputsWrap = document.createElement("div");
   inputsWrap.className = "settings-control-inputs";
@@ -154,13 +156,13 @@ function createToggleControl({ label, value, onChange, id, hint }) {
 
   const title = document.createElement("div");
   title.className = "settings-control-label";
-  title.textContent = label;
+  setText(title, label);
 
   const toggleWrap = document.createElement("button");
   toggleWrap.type = "button";
   toggleWrap.className = "settings-switch";
   toggleWrap.setAttribute("role", "switch");
-  toggleWrap.setAttribute("aria-label", label);
+  setAttr(toggleWrap, "aria-label", label);
   if (id) toggleWrap.id = id;
 
   const toggleTrack = document.createElement("span");
@@ -189,7 +191,7 @@ function createToggleControl({ label, value, onChange, id, hint }) {
   if (hint) {
     const hintEl = document.createElement("div");
     hintEl.className = "settings-control-hint";
-    hintEl.textContent = hint;
+    setText(hintEl, hint);
     row.appendChild(hintEl);
   }
   row.appendChild(toggleWrap);
@@ -207,7 +209,7 @@ function createSegmentedControl({ label, value, options, onChange }) {
 
   const title = document.createElement("div");
   title.className = "settings-control-label";
-  title.textContent = label;
+  setText(title, label);
 
   const right = document.createElement("div");
   right.className = "settings-segmented-wrap";
@@ -215,7 +217,7 @@ function createSegmentedControl({ label, value, options, onChange }) {
   const group = document.createElement("div");
   group.className = "settings-segmented";
   group.setAttribute("role", "radiogroup");
-  group.setAttribute("aria-label", label);
+  setAttr(group, "aria-label", label);
 
   const hintEl = document.createElement("div");
   hintEl.className = "settings-control-hint";
@@ -224,7 +226,7 @@ function createSegmentedControl({ label, value, options, onChange }) {
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("role", "radio");
-    b.textContent = opt.label;
+    setText(b, opt.label);
     b.addEventListener("click", () => {
       if (current === opt.value) return;
       select(opt.value);
@@ -242,7 +244,7 @@ function createSegmentedControl({ label, value, options, onChange }) {
       buttons[i].setAttribute("aria-checked", String(on));
       buttons[i].classList.toggle("is-selected", on);
     });
-    hintEl.textContent = options.find((o) => o.value === v)?.hint ?? "";
+    setText(hintEl, options.find((o) => o.value === v)?.hint ?? "");
   };
   select(value);
 
@@ -292,7 +294,7 @@ function inlineGroup(className = "") {
 function sectionTitle(text) {
   const el = document.createElement("div");
   el.className = "settings-section-title";
-  el.textContent = text;
+  setText(el, text);
   return el;
 }
 
@@ -309,7 +311,7 @@ function createButtonControl({ label, onClick, id }) {
   btn.type = "button";
   btn.className = "settings-action-btn";
   if (id) btn.id = id;
-  btn.textContent = label;
+  setText(btn, label);
   btn.addEventListener("click", onClick);
 
   row.appendChild(btn);
@@ -325,7 +327,7 @@ export function bindSoundUI({ rackEl, soundLibrary, zones, zoneSound }) {
 
     const header = document.createElement("div");
     header.className = "zone-header";
-    header.textContent = side === "left" ? "左腿" : "右腿";
+    setText(header, side === "left" ? "左腿" : "右腿");
 
     const body = document.createElement("div");
     body.className = "zone-body";
@@ -336,7 +338,7 @@ export function bindSoundUI({ rackEl, soundLibrary, zones, zoneSound }) {
 
       const label = document.createElement("div");
       label.className = "zone-label";
-      label.textContent = z.label;
+      setText(label, z.label);
 
       const sel = document.createElement("select");
       sel.className = "rack-select";
@@ -370,7 +372,7 @@ function renderFieldMode(el, fm) {
 
   const hint = document.createElement("div");
   hint.className = "field-mode-hint";
-  hint.textContent = "輸入密碼後 2 小時內，這台電腦的打擊紀錄與截圖會上傳；平常不記錄。";
+  setText(hint, "輸入密碼後 2 小時內，這台電腦的打擊紀錄與截圖會上傳；平常不記錄。");
   el.appendChild(hint);
 
   // 未啟用：密碼欄＋啟用
@@ -380,14 +382,14 @@ function renderFieldMode(el, fm) {
   input.type = "password";
   input.className = "settings-password-input";
   input.id = "fieldModePassword";
-  input.placeholder = fm.isConfigured ? "密碼" : "尚未設定密碼";
+  setAttr(input, "placeholder", fm.isConfigured ? "密碼" : "尚未設定密碼");
   input.autocomplete = "off";
   input.disabled = !fm.isConfigured;
   const unlockBtn = document.createElement("button");
   unlockBtn.type = "button";
   unlockBtn.className = "settings-action-btn";
   unlockBtn.id = "fieldModeUnlockBtn";
-  unlockBtn.textContent = "啟用";
+  setText(unlockBtn, "啟用");
   unlockBtn.disabled = !fm.isConfigured;
   lockedRow.append(input, unlockBtn);
 
@@ -400,7 +402,7 @@ function renderFieldMode(el, fm) {
   endBtn.type = "button";
   endBtn.className = "settings-action-btn";
   endBtn.id = "fieldModeEndBtn";
-  endBtn.textContent = "結束";
+  setText(endBtn, "結束");
   activeRow.append(status, endBtn);
 
   const msg = document.createElement("div");
@@ -412,25 +414,25 @@ function renderFieldMode(el, fm) {
   const sync = (active = fm.isActive(), ms = fm.remainingMs()) => {
     lockedRow.hidden = active;
     activeRow.hidden = !active;
-    if (active) status.textContent = `記錄中・剩 ${fm.formatRemaining(ms)}`;
+    if (active) setText(status, "記錄中・剩 {time}", { time: fm.formatRemaining(ms) });
   };
 
   let busy = false;
   const submit = async () => {
     if (busy || !fm.isConfigured) return;
     if (!input.value) {
-      msg.textContent = "請輸入密碼";
+      setText(msg, "請輸入密碼");
       return;
     }
     busy = true;
     unlockBtn.disabled = true;
-    msg.textContent = "驗證中…";
+    setText(msg, "驗證中…");
     try {
       const ok = await fm.unlock(input.value);
-      msg.textContent = ok ? "" : "密碼錯誤";
+      setText(msg, ok ? "" : "密碼錯誤");
       if (ok) input.value = "";
     } catch (err) {
-      msg.textContent = String(err?.message ?? err);
+      setText(msg, String(err?.message ?? err));
     } finally {
       busy = false;
       unlockBtn.disabled = false;
@@ -443,7 +445,7 @@ function renderFieldMode(el, fm) {
   });
   endBtn.addEventListener("click", () => {
     fm.end();
-    msg.textContent = "已結束，不再記錄";
+    setText(msg, "已結束，不再記錄");
   });
 
   fm.onChange((active, ms) => sync(active, ms));
@@ -616,7 +618,7 @@ export function initSettingsPanel({
           const recording = onToggleRecordLog();
           const btn = recordRow.querySelector("button");
           // 記錄中的紅燈由 CSS（.is-recording::before）畫，文字不放符號
-          btn.textContent = recording ? "停止並匯出 log" : "開始記錄 log";
+          setText(btn, recording ? "停止並匯出 log" : "開始記錄 log");
           btn.classList.toggle("is-recording", recording);
         },
       });

@@ -267,6 +267,21 @@ select {
   transform: scale(0.98);
 }
 
+/* 介面語言切換：緊接在設定後面（order 相同，照 DOM 順序）；固定寬度，EN／中文切換時不推動旁邊 */
+.lang-btn {
+  order: 1;
+  flex: 0 0 auto;
+  min-width: 60px;
+}
+
+/* 英文字比較長：歌單副標不折行、「All categories」不被截掉 */
+:root:lang(en) {
+  --midi-category-w: 140px;
+}
+:root:lang(en) .song-lib-panel {
+  width: 420px;
+}
+
 /* =========================
    Calibration button
 ========================= */
@@ -547,7 +562,7 @@ select {
   width: 100%;
   grid-template-columns:
     minmax(120px, 80px)
-    minmax(110px, 30px)
+    minmax(var(--midi-category-w, 110px), 30px)
     minmax(180px, 20px)
     minmax(200px, 220px);
   justify-content: end;
